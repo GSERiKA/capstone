@@ -1,0 +1,6 @@
+{
+  "name": "왕의 요새: 강철과 화약 (King's Bastion: Modern Siege TD)",
+  "description": "중세 왕국의 성채를 지키는 3D 타워 디펜스 게임. 현대 화기(돌격소총, RPG, 개틀링, 장갑차, 공중 드론)로 무장한 고블린·오크 군단의 맹공에 맞서 석궁탑, 마법석 포탑, 연금술 투석기, 왕실 근위대를 배치하고 국왕의 칙령 마법으로 왕좌를 사수하세요!",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
