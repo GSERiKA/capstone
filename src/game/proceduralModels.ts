@@ -117,11 +117,83 @@ export function createProceduralTextures() {
   groundTexture.repeat.set(16, 16);
   groundTexture.colorSpace = THREE.SRGBColorSpace;
 
+  // 5. Weathered Cast-Steel Tank Armor Texture (Chipped paint, grime & subtle rust)
+  const slugCanvas = document.createElement('canvas');
+  slugCanvas.width = 256;
+  slugCanvas.height = 256;
+  const tctx = slugCanvas.getContext('2d')!;
+  tctx.fillStyle = '#999789'; // Warm weathered cast-steel grey-olive
+  tctx.fillRect(0, 0, 256, 256);
+
+  // Mottled grime & cast metal pitting
+  for (let i = 0; i < 650; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const r = 1 + Math.random() * 5;
+    const pick = Math.random();
+    if (pick < 0.45) {
+      tctx.fillStyle = 'rgba(52, 50, 44, 0.28)'; // dark grime
+    } else if (pick < 0.78) {
+      tctx.fillStyle = 'rgba(182, 180, 166, 0.26)'; // scratched highlight
+    } else {
+      tctx.fillStyle = 'rgba(118, 72, 42, 0.34)'; // weathered rust spot
+    }
+    tctx.beginPath();
+    tctx.arc(x, y, r, 0, Math.PI * 2);
+    tctx.fill();
+  }
+
+  // Welded panel seams & corner rivets
+  tctx.strokeStyle = 'rgba(35, 34, 30, 0.55)';
+  tctx.lineWidth = 2;
+  tctx.strokeRect(4, 4, 248, 248);
+  tctx.beginPath();
+  tctx.moveTo(0, 128);
+  tctx.lineTo(256, 128);
+  tctx.moveTo(128, 0);
+  tctx.lineTo(128, 256);
+  tctx.stroke();
+
+  tctx.fillStyle = '#3f3d36';
+  for (let p = 18; p <= 238; p += 36) {
+    tctx.beginPath();
+    tctx.arc(p, 14, 2.5, 0, Math.PI * 2);
+    tctx.arc(p, 242, 2.5, 0, Math.PI * 2);
+    tctx.fill();
+  }
+
+  const slugArmorTexture = new THREE.CanvasTexture(slugCanvas);
+  slugArmorTexture.wrapS = THREE.RepeatWrapping;
+  slugArmorTexture.wrapT = THREE.RepeatWrapping;
+  slugArmorTexture.colorSpace = THREE.SRGBColorSpace;
+
+  // 6. Mini Rear Pennant Flag Texture (Red / Yellow / Green tactical stripes)
+  const flagCanvas = document.createElement('canvas');
+  flagCanvas.width = 64;
+  flagCanvas.height = 64;
+  const fctx = flagCanvas.getContext('2d')!;
+  fctx.fillStyle = '#dc2626';
+  fctx.fillRect(0, 0, 64, 64);
+  fctx.fillStyle = '#facc15';
+  fctx.fillRect(0, 16, 64, 14);
+  fctx.fillRect(0, 42, 64, 10);
+  fctx.fillStyle = '#15803d';
+  fctx.beginPath();
+  fctx.moveTo(0, 0);
+  fctx.lineTo(26, 0);
+  fctx.lineTo(0, 26);
+  fctx.closePath();
+  fctx.fill();
+  const slugFlagTexture = new THREE.CanvasTexture(flagCanvas);
+  slugFlagTexture.colorSpace = THREE.SRGBColorSpace;
+
   return {
     stoneTexture,
     bannerTexture,
     camoTexture,
     groundTexture,
+    slugArmorTexture,
+    slugFlagTexture,
   };
 }
 
@@ -152,6 +224,12 @@ export class GameMaterials {
   public goblinSkinMat: THREE.MeshStandardMaterial;
   public camoMat: THREE.MeshStandardMaterial;
   public tireMat: THREE.MeshStandardMaterial;
+  public slugArmorMat: THREE.MeshStandardMaterial;
+  public slugDarkTrimMat: THREE.MeshStandardMaterial;
+  public slugTreadMat: THREE.MeshStandardMaterial;
+  public slugSpringMat: THREE.MeshStandardMaterial;
+  public slugRustMat: THREE.MeshStandardMaterial;
+  public slugFlagMat: THREE.MeshStandardMaterial;
 
   constructor(textures: ReturnType<typeof createProceduralTextures>) {
     this.stoneMat = new THREE.MeshStandardMaterial({
@@ -290,6 +368,37 @@ export class GameMaterials {
       color: 0x18181b,
       roughness: 0.9,
       metalness: 0.05,
+    });
+    this.slugArmorMat = new THREE.MeshStandardMaterial({
+      map: textures.slugArmorTexture,
+      roughness: 0.62,
+      metalness: 0.42,
+    });
+    this.slugDarkTrimMat = new THREE.MeshStandardMaterial({
+      color: 0x2c2d2a,
+      roughness: 0.36,
+      metalness: 0.78,
+    });
+    this.slugTreadMat = new THREE.MeshStandardMaterial({
+      color: 0x252623,
+      roughness: 0.92,
+      metalness: 0.12,
+    });
+    this.slugSpringMat = new THREE.MeshStandardMaterial({
+      color: 0xe4e4e7,
+      roughness: 0.2,
+      metalness: 0.92,
+    });
+    this.slugRustMat = new THREE.MeshStandardMaterial({
+      color: 0x6b442a,
+      roughness: 0.85,
+      metalness: 0.3,
+    });
+    this.slugFlagMat = new THREE.MeshStandardMaterial({
+      map: textures.slugFlagTexture,
+      roughness: 0.65,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
     });
   }
 }
@@ -1872,6 +1981,367 @@ export function createEnemyModel(type: EnemyType, m: GameMaterials): THREE.Group
     gunBarrel.rotation.x = Math.PI / 2;
     gunBarrel.position.set(0, 2.0, -0.4);
     group.add(gunBarrel);
+  } else if (type === 'metal_slug_tank') {
+    // 7. Metal Slug SV-001 Style Heavy Mini-Tank (Multi-part composite: asymmetrical tracks, coil springs, louvered pods, dome turret & perforated cannon)
+
+    // --- A. TWIN ASYMMETRICAL CATERPILLAR TRACK ASSEMBLIES (Left & Right) ---
+    // Build a continuous sloped-wedge track belt profile in 2D (local X -> world Z, local Y -> world Y)
+    const frontZ = 0.74;
+    const frontY = 0.62;
+    const frontR = 0.62;
+    const rearZ = -0.94;
+    const rearY = 0.44;
+    const rearR = 0.44;
+
+    const trackShape = new THREE.Shape();
+    trackShape.moveTo(rearZ, 0.0);
+    trackShape.lineTo(frontZ, 0.0);
+    trackShape.absarc(frontZ, frontY, frontR, -Math.PI / 2, Math.PI * 0.62, false);
+    trackShape.absarc(rearZ, rearY, rearR, Math.PI * 0.46, Math.PI * 1.5, false);
+    trackShape.closePath();
+
+    const trackExtrudeGeom = new THREE.ExtrudeGeometry(trackShape, {
+      depth: 0.56,
+      bevelEnabled: true,
+      bevelThickness: 0.04,
+      bevelSize: 0.04,
+      bevelSegments: 2,
+    });
+    // Rotate so 2D X -> +Z (forward), 2D Y -> +Y (up), extrude depth centered along X
+    trackExtrudeGeom.rotateY(-Math.PI / 2);
+    trackExtrudeGeom.translate(0.28, 0, 0);
+
+    const sideSigns = [-1, 1];
+    sideSigns.forEach((side, sideIdx) => {
+      const tx = side * 0.94;
+
+      // Main rubber-steel caterpillar belt
+      const trackBelt = new THREE.Mesh(trackExtrudeGeom, m.slugTreadMat);
+      trackBelt.position.set(tx, 0, 0);
+      trackBelt.castShadow = true;
+      trackBelt.receiveShadow = true;
+      group.add(trackBelt);
+
+      // Sculpted chunky tread cleats wrapping front arc, bottom & top runs
+      for (let c = 0; c < 11; c++) {
+        const theta = -Math.PI * 0.45 + (c / 10) * Math.PI * 1.1;
+        const cleat = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.09, 0.14), m.slugDarkTrimMat);
+        cleat.position.set(
+          tx,
+          frontY + Math.sin(theta) * (frontR + 0.03),
+          frontZ + Math.cos(theta) * (frontR + 0.03)
+        );
+        cleat.rotation.x = -theta;
+        group.add(cleat);
+      }
+      for (let c = 0; c < 6; c++) {
+        const theta = Math.PI * 0.55 + (c / 5) * Math.PI * 0.95;
+        const cleat = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.08, 0.13), m.slugDarkTrimMat);
+        cleat.position.set(
+          tx,
+          rearY + Math.sin(theta) * (rearR + 0.03),
+          rearZ + Math.cos(theta) * (rearR + 0.03)
+        );
+        cleat.rotation.x = -theta;
+        group.add(cleat);
+      }
+
+      // Giant Front Drive Wheel (with recessed armored rim & hub)
+      const frontWheelGroup = new THREE.Group();
+      frontWheelGroup.name = `TankWheel_${sideIdx * 2}`;
+      frontWheelGroup.position.set(tx, frontY, frontZ);
+
+      const fRim = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.49, 0.64, 16), m.slugDarkTrimMat);
+      fRim.rotation.z = Math.PI / 2;
+      frontWheelGroup.add(fRim);
+
+      const fHub = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.37, 0.68, 14), m.slugArmorMat);
+      fHub.rotation.z = Math.PI / 2;
+      frontWheelGroup.add(fHub);
+
+      // Lug bolts on outer face of big front wheel
+      for (let b = 0; b < 6; b++) {
+        const ba = (b * Math.PI * 2) / 6;
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.08, 6), m.slugDarkTrimMat);
+        bolt.rotation.z = Math.PI / 2;
+        bolt.position.set(side * 0.34, Math.sin(ba) * 0.22, Math.cos(ba) * 0.22);
+        frontWheelGroup.add(bolt);
+      }
+      group.add(frontWheelGroup);
+
+      // Smaller Rear Idler Wheel
+      const rearWheelGroup = new THREE.Group();
+      rearWheelGroup.name = `TankWheel_${sideIdx * 2 + 1}`;
+      rearWheelGroup.position.set(tx, rearY, rearZ);
+
+      const rRim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.64, 14), m.slugDarkTrimMat);
+      rRim.rotation.z = Math.PI / 2;
+      rearWheelGroup.add(rRim);
+
+      const rHub = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.23, 0.68, 12), m.slugArmorMat);
+      rHub.rotation.z = Math.PI / 2;
+      rearWheelGroup.add(rHub);
+      group.add(rearWheelGroup);
+
+      // 3 Small Lower Road Rollers between front & rear wheels
+      const rollerZs = [-0.46, -0.14, 0.16];
+      rollerZs.forEach((rz) => {
+        const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.65, 10), m.slugDarkTrimMat);
+        roller.rotation.z = Math.PI / 2;
+        roller.position.set(tx, 0.21, rz);
+        group.add(roller);
+
+        const rCap = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.69, 8), m.slugArmorMat);
+        rCap.rotation.z = Math.PI / 2;
+        rCap.position.set(tx, 0.21, rz);
+        group.add(rCap);
+      });
+
+      // Exposed Bright Silver Coil Suspension Spring visible above the road rollers!
+      const springGroup = new THREE.Group();
+      springGroup.position.set(tx + side * 0.05, 0.56, -0.22);
+      const springCore = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.44, 8), m.slugDarkTrimMat);
+      springGroup.add(springCore);
+      for (let s = 0; s < 5; s++) {
+        const coil = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.028, 6, 12), m.slugSpringMat);
+        coil.rotation.x = Math.PI / 2;
+        coil.position.y = -0.16 + s * 0.08;
+        springGroup.add(coil);
+      }
+      group.add(springGroup);
+    });
+
+    // --- B. CHUNKY ARMORED HULL & FENDERS (TankBody group for engine suspension bounce) ---
+    const bodyGroup = new THREE.Group();
+    bodyGroup.name = 'TankBody';
+    group.add(bodyGroup);
+
+    // Curved Over-Track Front & Rear Wheel-Arch Fenders
+    const frontFenderGeom = new THREE.CylinderGeometry(
+      0.74,
+      0.74,
+      0.72,
+      14,
+      1,
+      true,
+      -Math.PI * 0.12,
+      Math.PI * 0.72
+    );
+    frontFenderGeom.rotateZ(Math.PI / 2);
+
+    const rearFenderGeom = new THREE.CylinderGeometry(
+      0.54,
+      0.54,
+      0.70,
+      12,
+      1,
+      true,
+      Math.PI * 0.35,
+      Math.PI * 0.65
+    );
+    rearFenderGeom.rotateZ(Math.PI / 2);
+
+    const fenderMat = m.slugArmorMat.clone();
+    fenderMat.side = THREE.DoubleSide;
+
+    sideSigns.forEach((side) => {
+      const tx = side * 0.94;
+
+      const fFender = new THREE.Mesh(frontFenderGeom, fenderMat);
+      fFender.position.set(tx, frontY + 0.04, frontZ);
+      fFender.castShadow = true;
+      bodyGroup.add(fFender);
+
+      const rFender = new THREE.Mesh(rearFenderGeom, fenderMat);
+      rFender.position.set(tx, rearY + 0.04, rearZ);
+      rFender.castShadow = true;
+      bodyGroup.add(rFender);
+
+      // Iconic Side Louvered Engine/Vulcan Armor Box
+      const sidePod = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.56, 0.92), m.slugArmorMat);
+      sidePod.position.set(side * 1.12, 0.98, -0.32);
+      sidePod.castShadow = true;
+      bodyGroup.add(sidePod);
+
+      // 4 Horizontal Cooling Louver Ribs on outer face of side pod
+      for (let l = 0; l < 4; l++) {
+        const louver = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.62), m.slugDarkTrimMat);
+        louver.position.set(side * 1.34, 0.82 + l * 0.11, -0.32);
+        bodyGroup.add(louver);
+      }
+    });
+
+    // Lower & Mid Central Armored Chassis
+    const lowerHull = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.76, 2.22), m.slugArmorMat);
+    lowerHull.position.set(0, 0.92, -0.04);
+    lowerHull.castShadow = true;
+    lowerHull.receiveShadow = true;
+    bodyGroup.add(lowerHull);
+
+    // Front Glacis Sloped Nose Plate + Center Hatch
+    const nosePlate = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.78, 0.34), m.slugArmorMat);
+    nosePlate.position.set(0, 0.94, 1.14);
+    nosePlate.rotation.x = -0.18;
+    nosePlate.castShadow = true;
+    bodyGroup.add(nosePlate);
+
+    // Twin Vertical Lower Nose Tow Bars + Rust Trim
+    sideSigns.forEach((side) => {
+      const towBar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.44, 6), m.slugRustMat);
+      towBar.position.set(side * 0.36, 0.88, 1.24);
+      bodyGroup.add(towBar);
+
+      // Dual Horizontal Front Corner Bumper / Headlight Guards (iconic SV-001 detail)
+      const guardTop = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.24, 4, 6), m.slugArmorMat);
+      guardTop.rotation.z = Math.PI / 2;
+      guardTop.position.set(side * 0.56, 1.32, 1.12);
+      bodyGroup.add(guardTop);
+
+      const guardBot = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.24, 4, 6), m.slugRustMat);
+      guardBot.rotation.z = Math.PI / 2;
+      guardBot.position.set(side * 0.56, 1.18, 1.14);
+      bodyGroup.add(guardBot);
+    });
+
+    // Stepped Upper Hull Deck
+    const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.34, 1.56), m.slugArmorMat);
+    upperDeck.position.set(0, 1.44, -0.06);
+    upperDeck.castShadow = true;
+    bodyGroup.add(upperDeck);
+
+    // Side Storage Rails & Handrails on Upper Deck
+    sideSigns.forEach((side) => {
+      const railBox = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.56), m.slugArmorMat);
+      railBox.position.set(side * 0.68, 1.46, 0.34);
+      bodyGroup.add(railBox);
+
+      const grabBar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.46, 6), m.slugDarkTrimMat);
+      grabBar.rotation.x = Math.PI / 2;
+      grabBar.position.set(side * 0.58, 1.64, 0.08);
+      bodyGroup.add(grabBar);
+    });
+
+    // Rear Engine Deck Exhaust Pipes
+    sideSigns.forEach((side) => {
+      const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.42, 8), m.slugRustMat);
+      exhaust.rotation.x = -0.5;
+      exhaust.position.set(side * 0.44, 1.32, -1.24);
+      bodyGroup.add(exhaust);
+    });
+
+    // Cute Rear Mini Battle Pennant Flag (matching the exact tiny rear flag in reference!)
+    const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.58, 6), m.slugDarkTrimMat);
+    flagPole.position.set(-0.56, 1.82, -0.82);
+    bodyGroup.add(flagPole);
+
+    const flagCloth = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.22), m.slugFlagMat);
+    flagCloth.position.set(-0.56, 1.98, -0.96);
+    flagCloth.rotation.y = Math.PI / 2;
+    bodyGroup.add(flagCloth);
+
+    // --- C. ICONIC SPHERICAL DOME TURRET & PERFORATED STUBBY CANNON (Rotates Independently!) ---
+    const turretGroup = new THREE.Group();
+    turretGroup.name = 'TankTurret';
+    turretGroup.position.set(0, 1.62, 0.04);
+    bodyGroup.add(turretGroup);
+
+    // Turret Ring Collar
+    const turretCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.62, 0.22, 16), m.slugDarkTrimMat);
+    turretCollar.position.y = 0.08;
+    turretGroup.add(turretCollar);
+
+    // Bulbous Spherical Cast-Steel Dome
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.66, 18, 14), m.slugArmorMat);
+    dome.scale.set(0.95, 0.92, 1.04);
+    dome.position.set(0, 0.54, -0.02);
+    dome.castShadow = true;
+    turretGroup.add(dome);
+
+    // Top Commander Hatch Ring & Cap
+    const topHatch = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.1, 12), m.slugArmorMat);
+    topHatch.position.set(0, 1.12, -0.05);
+    turretGroup.add(topHatch);
+
+    // Twin Circular Side Ear-Hatches with Embossed X-Cross Bolts (Iconic SV-001 signature!)
+    sideSigns.forEach((side) => {
+      const earBase = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.38, 0.16, 16), m.slugArmorMat);
+      earBase.rotation.z = Math.PI / 2;
+      earBase.position.set(side * 0.56, 0.52, -0.04);
+      turretGroup.add(earBase);
+
+      const earRim = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 8, 16), m.slugDarkTrimMat);
+      earRim.rotation.y = Math.PI / 2;
+      earRim.position.set(side * 0.65, 0.52, -0.04);
+      turretGroup.add(earRim);
+
+      // Embossed X-cross screw head inside each side ear hatch
+      const xBar1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.07), m.slugDarkTrimMat);
+      xBar1.position.set(side * 0.65, 0.52, -0.04);
+      xBar1.rotation.x = Math.PI / 4;
+      turretGroup.add(xBar1);
+
+      const xBar2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.07), m.slugDarkTrimMat);
+      xBar2.position.set(side * 0.65, 0.52, -0.04);
+      xBar2.rotation.x = -Math.PI / 4;
+      turretGroup.add(xBar2);
+    });
+
+    // Curved Rear Turret Roll-Bar / Grab Hoop
+    const rollBar = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.042, 8, 18, Math.PI * 0.92), m.slugDarkTrimMat);
+    rollBar.position.set(0, 0.58, -0.22);
+    rollBar.rotation.y = Math.PI / 2;
+    rollBar.rotation.z = -Math.PI * 0.18;
+    turretGroup.add(rollBar);
+
+    // Cannon Assembly (TankCannon group for recoil kickback animation!)
+    const cannonGroup = new THREE.Group();
+    cannonGroup.name = 'TankCannon';
+    cannonGroup.position.set(0, 0.54, 0.42);
+    turretGroup.add(cannonGroup);
+
+    // Tapered Perforated Barrel Shroud / Cooling Mantlet
+    const shroud = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.36, 0.58, 14), m.slugArmorMat);
+    shroud.rotation.x = Math.PI / 2;
+    shroud.position.z = 0.24;
+    shroud.castShadow = true;
+    cannonGroup.add(shroud);
+
+    // Dark Circular Cooling Holes ringed around the perforated shroud
+    for (let h = 0; h < 6; h++) {
+      const ha = (h * Math.PI * 2) / 6;
+      const holeFront = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.06, 8), m.slugTreadMat);
+      holeFront.position.set(Math.cos(ha) * 0.28, Math.sin(ha) * 0.28, 0.34);
+      holeFront.rotation.z = ha - Math.PI / 2;
+      cannonGroup.add(holeFront);
+
+      const ha2 = ha + Math.PI / 6;
+      const holeRear = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.06, 8), m.slugTreadMat);
+      holeRear.position.set(Math.cos(ha2) * 0.32, Math.sin(ha2) * 0.32, 0.14);
+      holeRear.rotation.z = ha2 - Math.PI / 2;
+      cannonGroup.add(holeRear);
+    }
+
+    // Thick Stubby Heavy Cannon Barrel
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.20, 0.94, 14), m.slugArmorMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.z = 0.92;
+    barrel.castShadow = true;
+    cannonGroup.add(barrel);
+
+    // Mid-Barrel Dark Collar Ring
+    const barrelBand = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.1, 14), m.slugDarkTrimMat);
+    barrelBand.rotation.x = Math.PI / 2;
+    barrelBand.position.z = 0.94;
+    cannonGroup.add(barrelBand);
+
+    // Reinforced Muzzle Ring & Dark Hollow Bore
+    const muzzleRim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.04, 8, 14), m.slugDarkTrimMat);
+    muzzleRim.position.z = 1.38;
+    cannonGroup.add(muzzleRim);
+
+    const bore = new THREE.Mesh(new THREE.CircleGeometry(0.145, 12), m.slugTreadMat);
+    bore.position.z = 1.40;
+    cannonGroup.add(bore);
   } else {
     // 7. Cyborg Orc Warlord 'Ironclaw' (Boss)
     // Giant muscular cybernetic body

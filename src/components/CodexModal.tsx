@@ -58,7 +58,7 @@ export const CodexModal: React.FC<CodexModalProps> = ({ onClose }) => {
             }`}
           >
             <Skull className="w-4 h-4" />
-            <span>현대화 침략군 (7종)</span>
+            <span>현대화 침략군 (8종)</span>
           </button>
           <button
             onClick={() => setActiveTab('spells')}

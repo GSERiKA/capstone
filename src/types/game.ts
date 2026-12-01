@@ -67,6 +67,7 @@ export type EnemyType =
   | 'orc_juggernaut'
   | 'goblin_suicide'
   | 'orc_technical'
+  | 'metal_slug_tank'
   | 'cyborg_warlord';
 
 export interface EnemyStats {

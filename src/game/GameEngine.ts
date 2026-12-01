@@ -1025,8 +1025,8 @@ export class GameEngine {
     mesh.scale.setScalar(baseStats.scale);
 
     // Attach 3D HP bar (always visible for tanks/bosses, on-damage for regular units)
-    const barY = baseStats.isTank ? 2.6 : 2.1;
-    const barW = baseStats.isTank ? 2.2 : 1.5;
+    const barY = type === 'metal_slug_tank' ? 3.25 : baseStats.isTank ? 2.6 : 2.1;
+    const barW = type === 'metal_slug_tank' ? 2.6 : baseStats.isTank ? 2.2 : 1.5;
     this.attachHpBar(mesh, barY, barW, Boolean(baseStats.isTank));
 
     // Attach glowing Vanguard Escort Aura ring to tank enemies
@@ -1404,10 +1404,13 @@ export class GameEngine {
       e.z = p0.z + (p1.z - p0.z) * segFraction;
       e.y = e.stats.isFlying ? 3.5 : p0.y;
 
-      // Rotate toward tower while sieging, otherwise face along the march path
-      const angle = siegeTargetTower
-        ? Math.atan2(siegeTargetTower.x - e.x, siegeTargetTower.z - e.z)
-        : Math.atan2(p1.x - p0.x, p1.z - p0.z);
+      const pathAngle = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+
+      // Rotate toward tower while sieging (except metal_slug_tank whose hull stays on road while dome turret swivels!)
+      const angle =
+        siegeTargetTower && e.type !== 'metal_slug_tank'
+          ? Math.atan2(siegeTargetTower.x - e.x, siegeTargetTower.z - e.z)
+          : pathAngle;
       e.rotation = angle;
 
       if (mesh) {
@@ -1419,6 +1422,49 @@ export class GameEngine {
           for (let r = 0; r < 4; r++) {
             const rotor = mesh.getObjectByName(`DroneRotor_${r}`);
             if (rotor) rotor.rotation.y += 0.5;
+          }
+        }
+
+        // Animate Metal Slug SV-X Tank: rolling wheels, diesel suspension chug, independent dome turret & cannon recoil recovery
+        if (e.type === 'metal_slug_tank') {
+          if (currentSpeed > 0.05) {
+            const wheelSpin = currentSpeed * dt * 2.2;
+            for (let w = 0; w < 4; w++) {
+              const wheel = mesh.getObjectByName(`TankWheel_${w}`);
+              if (wheel) wheel.rotation.x += wheelSpin;
+            }
+          }
+
+          const tankBody = mesh.getObjectByName('TankBody');
+          if (tankBody) {
+            const chugFreq = currentSpeed > 0.05 ? 16 : 8;
+            const chugAmp = currentSpeed > 0.05 ? 0.045 : 0.018;
+            tankBody.position.y = Math.sin(elapsed * chugFreq) * chugAmp;
+            tankBody.rotation.x = THREE.MathUtils.damp(
+              tankBody.rotation.x,
+              currentSpeed > 0.05 ? Math.cos(elapsed * 10) * 0.025 : 0,
+              10,
+              dt
+            );
+          }
+
+          const turret = mesh.getObjectByName('TankTurret');
+          if (turret) {
+            let desiredLocalYaw = 0;
+            if (siegeTargetTower) {
+              const worldAim = Math.atan2(siegeTargetTower.x - e.x, siegeTargetTower.z - e.z);
+              desiredLocalYaw = worldAim - pathAngle;
+            }
+            // Shortest angular delta wrap to [-PI, PI]
+            let diff = desiredLocalYaw - turret.rotation.y;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            turret.rotation.y += diff * Math.min(1, dt * 8);
+          }
+
+          const cannon = mesh.getObjectByName('TankCannon');
+          if (cannon) {
+            cannon.position.z = THREE.MathUtils.damp(cannon.position.z, 0.42, 10, dt);
           }
         }
 
@@ -1465,21 +1511,41 @@ export class GameEngine {
     const projType = enemy.stats.towerProjectileType || 'enemy_bullet';
     const damage = enemy.stats.towerAttackDamage || 55;
     const pId = `eproj_${Date.now()}_${Math.random()}`;
-    const startY = enemy.y + 1.5 * enemy.stats.scale;
+    const isMetalSlug = enemy.type === 'metal_slug_tank';
+
+    // Aim direction for muzzle offset
+    const aimAngle = Math.atan2(tower.x - enemy.x, tower.z - enemy.z);
+    const muzzleDist = isMetalSlug ? 2.1 * enemy.stats.scale : 0;
+    const startX = enemy.x + Math.sin(aimAngle) * muzzleDist;
+    const startZ = enemy.z + Math.cos(aimAngle) * muzzleDist;
+    const startY = isMetalSlug ? enemy.y + 2.18 * enemy.stats.scale : enemy.y + 1.5 * enemy.stats.scale;
+
+    if (isMetalSlug) {
+      // Trigger punchy cannon barrel recoil & suspension kick!
+      const enemyMesh = this.enemyMeshes.get(enemy.id);
+      if (enemyMesh) {
+        const cannon = enemyMesh.getObjectByName('TankCannon');
+        if (cannon) cannon.position.z = 0.08;
+        const body = enemyMesh.getObjectByName('TankBody');
+        if (body) body.rotation.x = -0.14;
+      }
+      soundFx.playCatapultLaunch();
+      this.screenShake = Math.max(this.screenShake, 0.14);
+    }
 
     if (projType === 'enemy_rocket') {
       soundFx.playRpgLaunch();
       this.projectiles.push({
         id: pId,
         type: 'enemy_rocket',
-        startX: enemy.x,
+        startX,
         startY,
-        startZ: enemy.z,
+        startZ,
         targetX: tower.x,
         targetY: tower.y + 2.8,
         targetZ: tower.z,
         progress: 0,
-        duration: 0.42,
+        duration: isMetalSlug ? 0.36 : 0.42,
         damage,
         splashRadius: 0,
         targetTowerId: tower.id,
@@ -1489,20 +1555,30 @@ export class GameEngine {
       });
 
       const rocketGroup = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.14, 0.14, 0.95, 6),
-        new THREE.MeshStandardMaterial({ color: 0x3f3f46, metalness: 0.7, roughness: 0.3 })
-      );
-      body.rotation.x = Math.PI / 2;
-      rocketGroup.add(body);
-      const warhead = new THREE.Mesh(
-        new THREE.ConeGeometry(0.18, 0.38, 6),
-        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.9 })
-      );
-      warhead.rotation.x = Math.PI / 2;
-      warhead.position.z = 0.58;
-      rocketGroup.add(warhead);
-      rocketGroup.position.set(enemy.x, startY, enemy.z);
+      if (isMetalSlug) {
+        // Chunky glowing Metal Slug Heavy Tank Cannon Shell
+        const shellBody = new THREE.Mesh(
+          new THREE.SphereGeometry(0.28, 10, 10),
+          new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 1.5 })
+        );
+        shellBody.scale.set(0.85, 0.85, 1.45);
+        rocketGroup.add(shellBody);
+      } else {
+        const body = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.14, 0.95, 6),
+          new THREE.MeshStandardMaterial({ color: 0x3f3f46, metalness: 0.7, roughness: 0.3 })
+        );
+        body.rotation.x = Math.PI / 2;
+        rocketGroup.add(body);
+        const warhead = new THREE.Mesh(
+          new THREE.ConeGeometry(0.18, 0.38, 6),
+          new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.9 })
+        );
+        warhead.rotation.x = Math.PI / 2;
+        warhead.position.z = 0.58;
+        rocketGroup.add(warhead);
+      }
+      rocketGroup.position.set(startX, startY, startZ);
       this.scene.add(rocketGroup);
       this.projectileMeshes.set(pId, rocketGroup);
     } else {
@@ -1510,9 +1586,9 @@ export class GameEngine {
       this.projectiles.push({
         id: pId,
         type: 'enemy_bullet',
-        startX: enemy.x,
+        startX,
         startY,
-        startZ: enemy.z,
+        startZ,
         targetX: tower.x + (Math.random() - 0.5) * 0.6,
         targetY: tower.y + 2.4 + Math.random() * 0.8,
         targetZ: tower.z + (Math.random() - 0.5) * 0.6,
@@ -1530,13 +1606,13 @@ export class GameEngine {
         new THREE.CylinderGeometry(0.08, 0.08, 1.35, 5),
         new THREE.MeshBasicMaterial({ color: 0xfb923c })
       );
-      tracer.position.set(enemy.x, startY, enemy.z);
+      tracer.position.set(startX, startY, startZ);
       this.scene.add(tracer);
       this.projectileMeshes.set(pId, tracer);
     }
 
-    // Muzzle flash particles at the tank
-    this.spawnParticles(enemy.x, startY, enemy.z, 0xf97316, 4, 0.6, 0.22);
+    // Muzzle flash particles at the tank barrel tip
+    this.spawnParticles(startX, startY, startZ, 0xf97316, isMetalSlug ? 12 : 4, isMetalSlug ? 1.1 : 0.6, isMetalSlug ? 0.34 : 0.22);
   }
 
   private killEnemy(e: EnemyInstance) {
