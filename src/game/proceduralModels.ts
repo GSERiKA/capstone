@@ -130,10 +130,19 @@ export class GameMaterials {
   public stoneMat: THREE.MeshStandardMaterial;
   public darkStoneMat: THREE.MeshStandardMaterial;
   public woodMat: THREE.MeshStandardMaterial;
+  public darkTimberMat: THREE.MeshStandardMaterial;
+  public plasterMat: THREE.MeshStandardMaterial;
+  public terracottaMat: THREE.MeshStandardMaterial;
+  public slateRoofMat: THREE.MeshStandardMaterial;
+  public windowGlowMat: THREE.MeshStandardMaterial;
+  public canvasWhiteMat: THREE.MeshStandardMaterial;
+  public emberMat: THREE.MeshStandardMaterial;
+  public cobblePlazaMat: THREE.MeshStandardMaterial;
   public goldMat: THREE.MeshStandardMaterial;
   public steelMat: THREE.MeshStandardMaterial;
   public darkMetalMat: THREE.MeshStandardMaterial;
   public royalRedMat: THREE.MeshStandardMaterial;
+  public royalBlueMat: THREE.MeshStandardMaterial;
   public bannerMat: THREE.MeshStandardMaterial;
   public waterMat: THREE.MeshStandardMaterial;
   public groundMat: THREE.MeshStandardMaterial;
@@ -160,6 +169,54 @@ export class GameMaterials {
       roughness: 0.75,
       metalness: 0.05,
     });
+    this.darkTimberMat = new THREE.MeshStandardMaterial({
+      color: 0x451a03,
+      roughness: 0.82,
+      metalness: 0.04,
+    });
+    this.plasterMat = new THREE.MeshStandardMaterial({
+      color: 0xe7dcc8,
+      roughness: 0.92,
+      metalness: 0.0,
+    });
+    this.terracottaMat = new THREE.MeshStandardMaterial({
+      color: 0xb45309,
+      roughness: 0.78,
+      metalness: 0.05,
+    });
+    this.slateRoofMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.72,
+      metalness: 0.12,
+    });
+    this.windowGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+      metalness: 0.1,
+    });
+    this.canvasWhiteMat = new THREE.MeshStandardMaterial({
+      color: 0xf5f5f4,
+      roughness: 0.88,
+      metalness: 0.0,
+      side: THREE.DoubleSide,
+    });
+    this.emberMat = new THREE.MeshStandardMaterial({
+      color: 0xf97316,
+      emissive: 0xea580c,
+      emissiveIntensity: 1.6,
+      roughness: 0.4,
+    });
+    const plazaTex = textures.stoneTexture.clone();
+    plazaTex.needsUpdate = true;
+    plazaTex.repeat.set(10, 10);
+    this.cobblePlazaMat = new THREE.MeshStandardMaterial({
+      map: plazaTex,
+      color: 0xb5afa6,
+      roughness: 0.92,
+      metalness: 0.04,
+    });
     this.goldMat = new THREE.MeshStandardMaterial({
       color: 0xf59e0b,
       roughness: 0.25,
@@ -178,6 +235,11 @@ export class GameMaterials {
     this.royalRedMat = new THREE.MeshStandardMaterial({
       color: 0xb91c1c,
       roughness: 0.5,
+      metalness: 0.1,
+    });
+    this.royalBlueMat = new THREE.MeshStandardMaterial({
+      color: 0x1d4ed8,
+      roughness: 0.55,
       metalness: 0.1,
     });
     this.bannerMat = new THREE.MeshStandardMaterial({
@@ -451,6 +513,737 @@ export function createCastleKeep(m: GameMaterials): THREE.Group {
   });
 
   return group;
+}
+
+// Helper: Composite Medieval Half-Timbered Village House (grounded at bottom-center)
+function createVillageHouse(
+  m: GameMaterials,
+  opts: { width: number; depth: number; stories: 1 | 2; roofStyle: 'terracotta' | 'slate' | 'red' }
+): THREE.Group {
+  const house = new THREE.Group();
+  const { width, depth, stories, roofStyle } = opts;
+  const stoneH = 1.25;
+  const upperH = stories === 2 ? 1.85 : 0.9;
+  const totalWallH = stoneH + upperH;
+
+  // Stone Foundation & Ground Floor
+  const base = new THREE.Mesh(new THREE.BoxGeometry(width, stoneH, depth), m.stoneMat);
+  base.position.y = stoneH / 2;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  house.add(base);
+
+  // Upper Plaster Half-Timbered Story (slightly jetted outward on 2-story townhouses)
+  const overhang = stories === 2 ? 0.25 : 0.04;
+  const upper = new THREE.Mesh(
+    new THREE.BoxGeometry(width + overhang, upperH, depth + overhang),
+    m.plasterMat
+  );
+  upper.position.y = stoneH + upperH / 2;
+  upper.castShadow = true;
+  upper.receiveShadow = true;
+  house.add(upper);
+
+  // Horizontal Timber Belt & Corner Posts
+  const belt = new THREE.Mesh(
+    new THREE.BoxGeometry(width + overhang + 0.12, 0.16, depth + overhang + 0.12),
+    m.darkTimberMat
+  );
+  belt.position.y = stoneH;
+  house.add(belt);
+
+  const cornerX = (width + overhang) / 2;
+  const cornerZ = (depth + overhang) / 2;
+  [
+    [-cornerX, -cornerZ],
+    [cornerX, -cornerZ],
+    [-cornerX, cornerZ],
+    [cornerX, cornerZ],
+  ].forEach(([cx, cz]) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, upperH, 0.18), m.darkTimberMat);
+    post.position.set(cx, stoneH + upperH / 2, cz);
+    house.add(post);
+  });
+
+  // Pitched Gable Roof (2 angled slabs + ridge beam)
+  const roofMat =
+    roofStyle === 'terracotta' ? m.terracottaMat : roofStyle === 'slate' ? m.slateRoofMat : m.royalRedMat;
+  const roofHeight = 1.55;
+  const halfSpan = (depth + overhang + 0.7) / 2;
+  const slopeLen = Math.sqrt(halfSpan * halfSpan + roofHeight * roofHeight);
+  const slopeAngle = Math.atan2(roofHeight, halfSpan);
+  const roofWidth = width + overhang + 0.65;
+
+  const leftSlope = new THREE.Mesh(new THREE.BoxGeometry(roofWidth, 0.2, slopeLen), roofMat);
+  leftSlope.position.set(0, totalWallH + roofHeight / 2 - 0.05, -halfSpan / 2);
+  leftSlope.rotation.x = -slopeAngle;
+  leftSlope.castShadow = true;
+  house.add(leftSlope);
+
+  const rightSlope = new THREE.Mesh(new THREE.BoxGeometry(roofWidth, 0.2, slopeLen), roofMat);
+  rightSlope.position.set(0, totalWallH + roofHeight / 2 - 0.05, halfSpan / 2);
+  rightSlope.rotation.x = slopeAngle;
+  rightSlope.castShadow = true;
+  house.add(rightSlope);
+
+  // Ridge Beam
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(roofWidth + 0.1, 0.22, 0.22), m.darkTimberMat);
+  ridge.position.set(0, totalWallH + roofHeight - 0.05, 0);
+  house.add(ridge);
+
+  // Gable End Triangles (approximated with stepped plaster cap)
+  const gableFill = new THREE.Mesh(
+    new THREE.ConeGeometry(halfSpan * 0.72, roofHeight, 4),
+    m.plasterMat
+  );
+  gableFill.scale.set((width + overhang) / (halfSpan * 1.44), 0.92, 0.92);
+  gableFill.rotation.y = Math.PI / 4;
+  gableFill.position.set(0, totalWallH + roofHeight * 0.45, 0);
+  house.add(gableFill);
+
+  // Stone Chimney
+  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.4, 0.55), m.darkStoneMat);
+  chimney.position.set(width * 0.28, totalWallH + roofHeight * 0.75, -depth * 0.18);
+  chimney.castShadow = true;
+  house.add(chimney);
+
+  // Wooden Front Door
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.05, 0.12), m.darkTimberMat);
+  door.position.set(0, 0.52, depth / 2 + 0.02);
+  house.add(door);
+
+  // Warm Glowing Mullioned Windows (front + back)
+  const winOffsets = width >= 3.4 ? [-0.95, 0.95] : [0];
+  winOffsets.forEach((wx) => {
+    const winF = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.62, 0.12), m.windowGlowMat);
+    winF.position.set(wx, stoneH + upperH * 0.52, (depth + overhang) / 2 + 0.02);
+    house.add(winF);
+
+    const winB = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.62, 0.12), m.windowGlowMat);
+    winB.position.set(wx, stoneH + upperH * 0.52, -(depth + overhang) / 2 - 0.02);
+    house.add(winB);
+  });
+
+  return house;
+}
+
+// Helper: Medieval Market Stall with striped awning & supply crates
+function createMarketStall(m: GameMaterials, canopyMat: THREE.MeshStandardMaterial): THREE.Group {
+  const stall = new THREE.Group();
+
+  // Counter & Crates
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.85, 1.1), m.woodMat);
+  counter.position.set(0, 0.425, 0);
+  counter.castShadow = true;
+  stall.add(counter);
+
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.55, 0.65), m.darkTimberMat);
+  crate.position.set(-0.7, 1.1, 0.05);
+  stall.add(crate);
+
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.75, 8), m.woodMat);
+  barrel.position.set(1.5, 0.375, 0.15);
+  stall.add(barrel);
+
+  // 4 Timber Canopy Posts
+  [
+    [-1.15, -0.5],
+    [1.15, -0.5],
+    [-1.15, 0.5],
+    [1.15, 0.5],
+  ].forEach(([px, pz]) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 5), m.darkTimberMat);
+    post.position.set(px, 1.1, pz);
+    stall.add(post);
+  });
+
+  // Slanted Striped Awning Roof
+  const roofPrimary = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.12, 1.65), canopyMat);
+  roofPrimary.position.set(0, 2.22, 0);
+  roofPrimary.rotation.x = 0.18;
+  roofPrimary.castShadow = true;
+  stall.add(roofPrimary);
+
+  const roofStripe = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.14, 1.68), m.canvasWhiteMat);
+  roofStripe.position.set(0, 2.23, 0);
+  roofStripe.rotation.x = 0.18;
+  stall.add(roofStripe);
+
+  return stall;
+}
+
+// Helper: Imperial Central Fountain
+function createImperialFountain(m: GameMaterials): THREE.Group {
+  const fountain = new THREE.Group();
+
+  // Outer Octagonal Stone Basin
+  const basinOuter = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.7, 0.85, 10), m.stoneMat);
+  basinOuter.position.y = 0.425;
+  basinOuter.receiveShadow = true;
+  basinOuter.castShadow = true;
+  fountain.add(basinOuter);
+
+  // Shimmering Water Pool
+  const waterDisc = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 0.15, 10), m.waterMat);
+  waterDisc.position.y = 0.82;
+  fountain.add(waterDisc);
+
+  // Central Pedestal & Upper Tier Basin
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.7, 2.4, 8), m.stoneMat);
+  pillar.position.y = 1.4;
+  pillar.castShadow = true;
+  fountain.add(pillar);
+
+  const upperBowl = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 0.45, 0.45, 10), m.stoneMat);
+  upperBowl.position.y = 2.05;
+  fountain.add(upperBowl);
+
+  // Golden Imperial Sun Finial
+  const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), m.goldMat);
+  orb.position.y = 3.15;
+  orb.name = 'FountainCrest';
+  fountain.add(orb);
+
+  return fountain;
+}
+
+// Helper: Imperial Windmill with animated sails
+function createImperialWindmill(m: GameMaterials): THREE.Group {
+  const mill = new THREE.Group();
+
+  const stoneBase = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.1, 2.2, 8), m.stoneMat);
+  stoneBase.position.y = 1.1;
+  stoneBase.castShadow = true;
+  mill.add(stoneBase);
+
+  const towerBody = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.5, 4.0, 8), m.plasterMat);
+  towerBody.position.y = 4.2;
+  towerBody.castShadow = true;
+  mill.add(towerBody);
+
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(1.5, 2.0, 8), m.slateRoofMat);
+  cap.position.y = 7.2;
+  cap.castShadow = true;
+  mill.add(cap);
+
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.2, 0.2), m.darkTimberMat);
+  door.position.set(0, 0.6, 1.9);
+  mill.add(door);
+
+  // Rotating 4-Blade Sails Hub
+  const hub = new THREE.Group();
+  hub.name = 'WindmillBlades';
+  hub.position.set(0, 5.7, 1.35);
+
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.7, 8), m.darkTimberMat);
+  axle.rotation.x = Math.PI / 2;
+  hub.add(axle);
+
+  for (let i = 0; i < 4; i++) {
+    const armGroup = new THREE.Group();
+    armGroup.rotation.z = (i * Math.PI) / 2;
+
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.6, 0.1), m.darkTimberMat);
+    spar.position.y = 1.8;
+    armGroup.add(spar);
+
+    const sail = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.8, 0.04), m.canvasWhiteMat);
+    sail.position.set(0.48, 2.0, 0.05);
+    armGroup.add(sail);
+
+    hub.add(armGroup);
+  }
+  mill.add(hub);
+
+  return mill;
+}
+
+// Helper: Imperial Cathedral / Town Chapel
+function createImperialCathedral(m: GameMaterials): THREE.Group {
+  const chapel = new THREE.Group();
+
+  // Main Nave
+  const nave = new THREE.Mesh(new THREE.BoxGeometry(4.8, 3.8, 7.2), m.stoneMat);
+  nave.position.set(0, 1.9, 0);
+  nave.castShadow = true;
+  nave.receiveShadow = true;
+  chapel.add(nave);
+
+  // Pitched Slate Roof
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(4.2, 2.6, 4), m.slateRoofMat);
+  roof.rotation.y = Math.PI / 4;
+  roof.scale.set(0.88, 1.0, 1.35);
+  roof.position.set(0, 5.05, 0);
+  roof.castShadow = true;
+  chapel.add(roof);
+
+  // Front Bell Spire Tower
+  const belfry = new THREE.Mesh(new THREE.BoxGeometry(2.4, 7.6, 2.4), m.stoneMat);
+  belfry.position.set(0, 3.8, 3.1);
+  belfry.castShadow = true;
+  chapel.add(belfry);
+
+  const spire = new THREE.Mesh(new THREE.ConeGeometry(1.75, 4.4, 4), m.royalRedMat);
+  spire.rotation.y = Math.PI / 4;
+  spire.position.set(0, 9.8, 3.1);
+  spire.castShadow = true;
+  chapel.add(spire);
+
+  // Golden Finial Cross
+  const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.3, 0.14), m.goldMat);
+  crossV.position.set(0, 12.4, 3.1);
+  chapel.add(crossV);
+
+  const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.14, 0.14), m.goldMat);
+  crossH.position.set(0, 12.6, 3.1);
+  chapel.add(crossH);
+
+  // Glowing Rose Window & Arched Portal
+  const rose = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.18, 12), m.windowGlowMat);
+  rose.rotation.x = Math.PI / 2;
+  rose.position.set(0, 4.2, 4.32);
+  chapel.add(rose);
+
+  const portal = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.9, 0.2), m.darkTimberMat);
+  portal.position.set(0, 0.95, 4.3);
+  chapel.add(portal);
+
+  return chapel;
+}
+
+// Helper: Blacksmith Forge & Glowing Hearth
+function createBlacksmithForge(m: GameMaterials): THREE.Group {
+  const forge = new THREE.Group();
+
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.25, 3.0), m.darkStoneMat);
+  floor.position.y = 0.125;
+  forge.add(floor);
+
+  const hearth = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 1.2), m.stoneMat);
+  hearth.position.set(-0.9, 0.9, -0.7);
+  hearth.castShadow = true;
+  forge.add(hearth);
+
+  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.5, 2.8, 6), m.darkStoneMat);
+  chimney.position.set(-0.9, 3.0, -0.7);
+  forge.add(chimney);
+
+  const embers = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), m.emberMat);
+  embers.position.set(-0.85, 1.15, 0.0);
+  forge.add(embers);
+
+  // Anvil
+  const anvil = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.55, 0.4), m.darkMetalMat);
+  anvil.position.set(0.6, 0.5, 0.4);
+  forge.add(anvil);
+
+  // Timber Posts + Slanted Roof
+  [
+    [-1.5, 1.2],
+    [1.5, 1.2],
+    [1.5, -1.2],
+  ].forEach(([px, pz]) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.4, 0.18), m.darkTimberMat);
+    post.position.set(px, 1.3, pz);
+    forge.add(post);
+  });
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.18, 3.3), m.terracottaMat);
+  roof.position.set(0, 2.6, 0);
+  roof.rotation.x = 0.12;
+  roof.castShadow = true;
+  forge.add(roof);
+
+  return forge;
+}
+
+// Helper: Village Stone Well & Street Lamp
+function createVillageWell(m: GameMaterials): THREE.Group {
+  const well = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.8, 8), m.stoneMat);
+  base.position.y = 0.4;
+  well.add(base);
+  const water = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.1, 8), m.waterMat);
+  water.position.y = 0.78;
+  well.add(water);
+  [-0.7, 0.7].forEach((px) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.4, 0.12), m.darkTimberMat);
+    post.position.set(px, 1.35, 0);
+    well.add(post);
+  });
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.15, 0.85, 4), m.terracottaMat);
+  roof.rotation.y = Math.PI / 4;
+  roof.position.y = 2.35;
+  well.add(roof);
+  return well;
+}
+
+function createStreetLamp(m: GameMaterials): THREE.Group {
+  const lamp = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 2.8, 6), m.darkMetalMat);
+  pole.position.y = 1.4;
+  lamp.add(pole);
+  const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), m.windowGlowMat);
+  lantern.position.y = 2.95;
+  lamp.add(lantern);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.25, 6), m.darkMetalMat);
+  cap.position.y = 3.22;
+  lamp.add(cap);
+  return lamp;
+}
+
+// Helper: Fortified Curtain Wall Segment with battlements, buttresses & banners
+function createCurtainWallSegment(
+  m: GameMaterials,
+  x1: number,
+  z1: number,
+  x2: number,
+  z2: number,
+  addBanners: boolean = true
+): THREE.Group {
+  const seg = new THREE.Group();
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  const length = Math.sqrt(dx * dx + dz * dz);
+  const angle = Math.atan2(dx, dz);
+
+  seg.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
+  seg.rotation.y = angle;
+
+  const wallH = 5.4;
+  const wallT = 2.0;
+
+  // Main Stone Wall Body (aligned along local Z of length)
+  const body = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, length), m.stoneMat);
+  body.position.y = wallH / 2;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  seg.add(body);
+
+  // Upper Stone Cornice Parapet
+  const cornice = new THREE.Mesh(new THREE.BoxGeometry(wallT + 0.45, 0.45, length), m.darkStoneMat);
+  cornice.position.y = wallH + 0.15;
+  seg.add(cornice);
+
+  // Crenellations along both outer & inner lips
+  const crenCount = Math.max(2, Math.floor(length / 2.2));
+  const step = length / crenCount;
+  for (let i = 0; i < crenCount; i++) {
+    const cz = -length / 2 + step * (i + 0.5);
+    const merlonA = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.0, 1.15), m.stoneMat);
+    merlonA.position.set(wallT / 2 - 0.1, wallH + 0.75, cz);
+    merlonA.castShadow = true;
+    seg.add(merlonA);
+
+    const merlonB = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.85, 1.15), m.stoneMat);
+    merlonB.position.set(-wallT / 2 + 0.1, wallH + 0.65, cz);
+    seg.add(merlonB);
+  }
+
+  // Vertical Buttresses + Banners
+  const buttressCount = Math.max(1, Math.floor(length / 6.5));
+  for (let b = 1; b <= buttressCount; b++) {
+    const bz = -length / 2 + (length / (buttressCount + 1)) * b;
+    const buttress = new THREE.Mesh(new THREE.BoxGeometry(wallT + 0.65, wallH * 0.85, 0.9), m.darkStoneMat);
+    buttress.position.set(0, (wallH * 0.85) / 2, bz);
+    seg.add(buttress);
+
+    if (addBanners) {
+      const banner = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 2.8), m.bannerMat);
+      banner.position.set(wallT / 2 + 0.36, wallH * 0.6, bz);
+      banner.rotation.y = Math.PI / 2;
+      seg.add(banner);
+    }
+  }
+
+  return seg;
+}
+
+// Helper: Wall Perimeter Bastion Watchtower
+function createWallBastionTower(m: GameMaterials, height: number = 8.4): THREE.Group {
+  const tower = new THREE.Group();
+
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.65, 1.2, 8), m.darkStoneMat);
+  plinth.position.y = 0.6;
+  plinth.receiveShadow = true;
+  tower.add(plinth);
+
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.3, height, 8), m.stoneMat);
+  shaft.position.y = 1.2 + height / 2;
+  shaft.castShadow = true;
+  shaft.receiveShadow = true;
+  tower.add(shaft);
+
+  // Upper Machicolation Collar
+  const gallery = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.1, 1.1, 8), m.darkTimberMat);
+  gallery.position.y = 1.2 + height + 0.35;
+  tower.add(gallery);
+
+  // Conical Imperial Crimson Roof
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(2.75, 3.8, 8), m.royalRedMat);
+  roof.position.y = 1.2 + height + 2.7;
+  roof.castShadow = true;
+  tower.add(roof);
+
+  // Gold Spire Finial
+  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.32, 6, 6), m.goldMat);
+  finial.position.y = 1.2 + height + 4.7;
+  tower.add(finial);
+
+  return tower;
+}
+
+// 1B. EXPANDED IMPERIAL WALLED CITY & VILLAGE (확장된 제국 성곽 마을 + 황성 본성)
+// Anchored so local (0, 0, 0) is the South Grand Imperial Gatehouse facing +Z towards the approaching enemy path!
+export function createImperialCity(m: GameMaterials): THREE.Group {
+  const city = new THREE.Group();
+  city.name = 'ImperialCity';
+
+  // Enclosure bounds: Local X [-10, +26] (36m wide), Local Z [0, -34] (34m deep)
+  const minX = -10;
+  const maxX = 26;
+  const southZ = 0;
+  const northZ = -34;
+
+  // 1. Cobblestone Walled City Ground Plaza Terrace
+  const plazaFloor = new THREE.Mesh(new THREE.BoxGeometry(maxX - minX, 0.14, southZ - northZ), m.cobblePlazaMat);
+  plazaFloor.position.set((minX + maxX) / 2, 0.05, (southZ + northZ) / 2);
+  plazaFloor.receiveShadow = true;
+  city.add(plazaFloor);
+
+  // Paved Imperial Boulevard & Cross Streets (slight Y offset >= 0.03 to prevent Z-fighting)
+  const mainAve = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.08, 12.0), m.pathMat);
+  mainAve.position.set(0, 0.12, -5.8);
+  mainAve.receiveShadow = true;
+  city.add(mainAve);
+
+  const eastWestRoad = new THREE.Mesh(new THREE.BoxGeometry(28.0, 0.08, 2.8), m.pathMat);
+  eastWestRoad.position.set(6.5, 0.12, -9.5);
+  eastWestRoad.receiveShadow = true;
+  city.add(eastWestRoad);
+
+  const palaceApproach = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.08, 10.0), m.pathMat);
+  palaceApproach.position.set(11.5, 0.12, -13.5);
+  palaceApproach.receiveShadow = true;
+  city.add(palaceApproach);
+
+  // Central Circular Plaza Ring
+  const plazaCircle = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.5, 0.09, 20), m.pathMat);
+  plazaCircle.position.set(5.2, 0.12, -9.5);
+  plazaCircle.receiveShadow = true;
+  city.add(plazaCircle);
+
+  // 2. GRAND IMPERIAL GATEHOUSE at local (0, 0, 0) facing +Z
+  const gatehouse = new THREE.Group();
+  gatehouse.name = 'ImperialGatehouse';
+
+  // Twin Gatehouse Towers
+  [-3.4, 3.4].forEach((gx) => {
+    const gt = createWallBastionTower(m, 9.2);
+    gt.position.set(gx, 0, 0.3);
+    gatehouse.add(gt);
+  });
+
+  // Gate Arch Bridge & Battlements
+  const gateArch = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.2, 3.2), m.stoneMat);
+  gateArch.position.set(0, 6.2, 0);
+  gateArch.castShadow = true;
+  gatehouse.add(gateArch);
+
+  for (let i = -2.6; i <= 2.6; i += 1.3) {
+    const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.0, 0.65), m.stoneMat);
+    merlon.position.set(i, 8.3, 1.35);
+    gatehouse.add(merlon);
+  }
+
+  // Dark Gate Door & Iron Portcullis Bars
+  const gateDoor = new THREE.Mesh(new THREE.BoxGeometry(3.8, 4.6, 0.5), m.darkMetalMat);
+  gateDoor.position.set(0, 2.3, 0.8);
+  gateDoor.name = 'CastleGateDoor';
+  gatehouse.add(gateDoor);
+
+  const barGeom = new THREE.CylinderGeometry(0.07, 0.07, 4.4, 4);
+  for (let b = -1.5; b <= 1.5; b += 0.38) {
+    const bar = new THREE.Mesh(barGeom, m.steelMat);
+    bar.position.set(b, 2.3, 1.15);
+    gatehouse.add(bar);
+  }
+
+  // Drawbridge Ramp & Iron Chains
+  const drawbridge = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.3, 3.6), m.woodMat);
+  drawbridge.position.set(0, 0.22, 2.7);
+  drawbridge.receiveShadow = true;
+  gatehouse.add(drawbridge);
+
+  [-1.9, 1.9].forEach((cx) => {
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.8, 4), m.darkMetalMat);
+    chain.position.set(cx, 2.4, 2.4);
+    chain.rotation.x = -0.65;
+    gatehouse.add(chain);
+  });
+
+  // Hanging Imperial Banners & Flaming Gate Braziers
+  [-2.1, 2.1].forEach((bx) => {
+    const banner = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 3.4), m.bannerMat);
+    banner.position.set(bx, 6.0, 1.72);
+    gatehouse.add(banner);
+
+    const brazierStand = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 1.1, 6), m.darkMetalMat);
+    brazierStand.position.set(bx * 1.4, 0.55, 2.8);
+    gatehouse.add(brazierStand);
+
+    const flame = new THREE.Mesh(new THREE.DodecahedronGeometry(0.35, 0), m.emberMat);
+    flame.position.set(bx * 1.4, 1.35, 2.8);
+    gatehouse.add(flame);
+  });
+
+  city.add(gatehouse);
+
+  // 3. EXPANDED FORTIFIED CURTAIN WALLS enclosing the entire village
+  city.add(createCurtainWallSegment(m, minX, southZ, -3.4, southZ, true));
+  city.add(createCurtainWallSegment(m, 3.4, southZ, maxX, southZ, true));
+  city.add(createCurtainWallSegment(m, minX, southZ, minX, northZ, true));
+  city.add(createCurtainWallSegment(m, maxX, southZ, maxX, northZ, true));
+  city.add(createCurtainWallSegment(m, minX, northZ, maxX, northZ, false));
+
+  // 7 Perimeter Corner & Midpoint Bastion Watchtowers
+  const towerCoords: Array<[number, number, number]> = [
+    [minX, southZ, 8.6],
+    [maxX, southZ, 8.6],
+    [minX, northZ, 8.6],
+    [maxX, northZ, 8.6],
+    [14.8, southZ, 7.6],
+    [minX, -17, 7.6],
+    [maxX, -17, 7.6],
+    [8, northZ, 7.6],
+  ];
+  towerCoords.forEach(([tx, tz, th]) => {
+    const bt = createWallBastionTower(m, th);
+    bt.position.set(tx, 0, tz);
+    city.add(bt);
+  });
+
+  // 4. INNER IMPERIAL CITADEL (Preserved Original Castle Keep + Emperor/King!)
+  const innerCitadel = createCastleKeep(m);
+  innerCitadel.scale.setScalar(0.74);
+  innerCitadel.position.set(12.0, 0.1, -23.5);
+  innerCitadel.rotation.y = -0.18;
+  city.add(innerCitadel);
+
+  // 5. CENTRAL IMPERIAL FOUNTAIN PLAZA & STREETLAMPS
+  const fountain = createImperialFountain(m);
+  fountain.position.set(5.2, 0.14, -9.5);
+  city.add(fountain);
+
+  [
+    [1.8, -6.5],
+    [8.6, -6.5],
+    [1.8, -12.5],
+    [8.6, -12.5],
+    [-2.4, -3.0],
+    [2.4, -3.0],
+  ].forEach(([lx, lz]) => {
+    const lamp = createStreetLamp(m);
+    lamp.position.set(lx, 0.14, lz);
+    city.add(lamp);
+  });
+
+  // 6. BUSTLING MEDIEVAL VILLAGE HOUSES (10 varied half-timbered houses along streets)
+  const houseSpecs: Array<{
+    x: number;
+    z: number;
+    rotY: number;
+    width: number;
+    depth: number;
+    stories: 1 | 2;
+    roofStyle: 'terracotta' | 'slate' | 'red';
+  }> = [
+    // West Residential Quarter
+    { x: -6.2, z: -5.2, rotY: Math.PI / 2, width: 3.4, depth: 2.8, stories: 2, roofStyle: 'terracotta' },
+    { x: -6.2, z: -11.0, rotY: Math.PI / 2, width: 3.0, depth: 2.6, stories: 1, roofStyle: 'slate' },
+    { x: -6.0, z: -16.5, rotY: Math.PI / 2, width: 3.6, depth: 2.9, stories: 2, roofStyle: 'red' },
+    { x: -1.4, z: -16.2, rotY: 0, width: 3.1, depth: 2.5, stories: 1, roofStyle: 'terracotta' },
+    { x: -1.6, z: -22.2, rotY: -Math.PI / 2, width: 3.4, depth: 2.6, stories: 2, roofStyle: 'slate' },
+    // South-East Merchant & Residential Quarter
+    { x: 14.5, z: -4.2, rotY: 0, width: 3.6, depth: 2.8, stories: 2, roofStyle: 'red' },
+    { x: 19.6, z: -4.2, rotY: 0, width: 3.2, depth: 2.6, stories: 1, roofStyle: 'terracotta' },
+    { x: 14.2, z: -12.8, rotY: Math.PI, width: 3.6, depth: 2.7, stories: 2, roofStyle: 'terracotta' },
+    { x: 22.8, z: -15.5, rotY: -Math.PI / 2, width: 3.2, depth: 2.5, stories: 1, roofStyle: 'slate' },
+    { x: 0.4, z: -29.5, rotY: 0, width: 3.6, depth: 2.8, stories: 2, roofStyle: 'terracotta' },
+  ];
+
+  houseSpecs.forEach((spec) => {
+    const house = createVillageHouse(m, spec);
+    house.position.set(spec.x, 0.14, spec.z);
+    house.rotation.y = spec.rotY;
+    city.add(house);
+  });
+
+  // 7. MARKET STALLS lining the Imperial Plaza & Avenue
+  const stallSpecs: Array<{ x: number; z: number; rotY: number; blue: boolean }> = [
+    { x: 7.4, z: -4.2, rotY: 0, blue: false },
+    { x: 10.6, z: -4.2, rotY: 0, blue: true },
+    { x: 9.8, z: -12.6, rotY: Math.PI, blue: false },
+    { x: 3.2, z: -4.2, rotY: Math.PI / 2, blue: true },
+  ];
+  stallSpecs.forEach((s) => {
+    const stall = createMarketStall(m, s.blue ? m.royalBlueMat : m.royalRedMat);
+    stall.position.set(s.x, 0.14, s.z);
+    stall.rotation.y = s.rotY;
+    city.add(stall);
+  });
+
+  // 8. IMPERIAL CATHEDRAL (East Quarter)
+  const cathedral = createImperialCathedral(m);
+  cathedral.position.set(20.6, 0.14, -9.8);
+  cathedral.rotation.y = -Math.PI / 2;
+  city.add(cathedral);
+
+  // 9. IMPERIAL WINDMILL (North-West Grain Corner)
+  const windmill = createImperialWindmill(m);
+  windmill.position.set(-5.6, 0.14, -27.8);
+  windmill.rotation.y = 0.55;
+  city.add(windmill);
+
+  // 10. BLACKSMITH FORGE & VILLAGE WELL
+  const forge = createBlacksmithForge(m);
+  forge.position.set(-6.0, 0.14, -21.8);
+  forge.rotation.y = Math.PI / 2;
+  city.add(forge);
+
+  const well = createVillageWell(m);
+  well.position.set(-1.2, 0.14, -12.2);
+  city.add(well);
+
+  // 11. Ornamental Town Courtyard Trees inside the walls
+  const townTreeCoords: Array<[number, number]> = [
+    [-2.8, -30.5],
+    [-8.0, -30.8],
+    [23.2, -3.5],
+    [23.5, -20.5],
+    [23.5, -30.5],
+    [-7.8, -8.0],
+  ];
+  townTreeCoords.forEach(([tx, tz], idx) => {
+    const tree = new THREE.Group();
+    tree.position.set(tx, 0.14, tz);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 1.2, 5), m.woodMat);
+    trunk.position.y = 0.6;
+    tree.add(trunk);
+    const foliage = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(1.05, 0),
+      new THREE.MeshStandardMaterial({
+        color: idx % 2 === 0 ? 0x15803d : 0x166534,
+        roughness: 0.9,
+      })
+    );
+    foliage.position.y = 1.8;
+    foliage.castShadow = true;
+    tree.add(foliage);
+    city.add(tree);
+  });
+
+  return city;
 }
 
 // 2. Procedural Tower Models (3-12 parts each, grounded at bottom-center)
@@ -1153,12 +1946,15 @@ export function createScenery(m: GameMaterials): THREE.Group {
   const scenery = new THREE.Group();
   scenery.name = 'Scenery';
 
-  // Pine tree prototype
+  // Pine trees framing the outer battle valley and Imperial City perimeter
   const treePositions = [
     [-28, 6], [-26, -4], [-22, -14], [-30, -12],
     [-10, -18], [-12, 22], [-4, 18], [-2, 24],
-    [8, 22], [14, 26], [6, -18], [12, -16],
+    [8, 22], [14, 26], [6, -18], [6, -24],
     [-6, 4], [2, 1], [-20, 2],
+    // Outer trees framing the expanded Imperial City perimeter
+    [53, -8], [54, -22], [52, -34], [38, -44],
+    [22, -44], [10, -40], [36, 4], [44, 6],
   ];
 
   treePositions.forEach(([tx, tz], idx) => {
@@ -1186,10 +1982,11 @@ export function createScenery(m: GameMaterials): THREE.Group {
     scenery.add(tree);
   });
 
-  // Rocks & Boulders scattered along ridges
+  // Rocks & Boulders scattered along ridges outside the city walls
   const rockPositions = [
     [-18, 14], [-12, -8], [-2, -14], [8, -6],
-    [16, -12], [-24, 20], [-8, 20], [18, 20],
+    [8, -14], [-24, 20], [-8, 20], [18, 20],
+    [52, -14], [44, -42],
   ];
   rockPositions.forEach(([rx, rz]) => {
     const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.2 + Math.random() * 0.8), m.darkStoneMat);
@@ -1199,11 +1996,11 @@ export function createScenery(m: GameMaterials): THREE.Group {
     scenery.add(rock);
   });
 
-  // Moat Water plane in front of castle
-  const moatGeom = new THREE.PlaneGeometry(12, 34);
+  // Moat Water River flowing under the stone bridge in front of the Imperial City
+  const moatGeom = new THREE.PlaneGeometry(8, 24);
   const moat = new THREE.Mesh(moatGeom, m.waterMat);
   moat.rotation.x = -Math.PI / 2;
-  moat.position.set(16, 0.05, 4);
+  moat.position.set(16, 0.05, 12);
   scenery.add(moat);
 
   // Stone Bridge over moat

@@ -23,8 +23,8 @@ import {
   TOWER_CONFIGS,
 } from './gameData';
 import {
-  createCastleKeep,
   createEnemyModel,
+  createImperialCity,
   createProceduralTextures,
   createScenery,
   createTowerModel,
@@ -59,10 +59,10 @@ export class GameEngine {
   private clock = new THREE.Clock();
 
   // Camera control state
-  public cameraTarget = new THREE.Vector3(0, 0, 0);
-  public cameraRadius = 55;
-  public cameraTheta = Math.PI * 0.28; // Azimuth
-  public cameraPhi = Math.PI * 0.32;   // Elevation
+  public cameraTarget = new THREE.Vector3(14, 2, -12);
+  public cameraRadius = 64;
+  public cameraTheta = Math.PI * 0.34; // Azimuth
+  public cameraPhi = Math.PI * 0.31;   // Elevation
   private isDragging = false;
   private lastMouseX = 0;
   private lastMouseY = 0;
@@ -125,6 +125,10 @@ export class GameEngine {
   private rangeIndicatorMesh!: THREE.Mesh;
   private meteorTargetMesh!: THREE.Mesh;
 
+  // Battle alert banner (tower under siege / destroyed)
+  public battleAlert: { message: string; severity: 'warning' | 'danger' | 'info' } | null = null;
+  private battleAlertTimer = 0;
+
   // React callbacks
   public onStateUpdate?: () => void;
   public onWaveComplete?: (waveNum: number, reward: number) => void;
@@ -166,13 +170,13 @@ export class GameEngine {
     // 3. Scene & Camera
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0f172a); // Deep twilight slate
-    this.scene.fog = new THREE.FogExp2(0x0f172a, 0.012);
+    this.scene.fog = new THREE.FogExp2(0x0f172a, 0.0075);
 
     this.camera = new THREE.PerspectiveCamera(
       45,
       this.container.clientWidth / this.container.clientHeight,
       0.5,
-      300
+      360
     );
     this.updateCameraPosition();
 
@@ -213,15 +217,15 @@ export class GameEngine {
   }
 
   private setupLighting() {
-    // Key light (Warm sunlight casting soft shadows)
-    const keyLight = new THREE.DirectionalLight(0xffedd5, 1.8);
-    keyLight.position.set(-30, 45, 25);
+    // Key light (Warm sunlight casting soft shadows across valley & Imperial City)
+    const keyLight = new THREE.DirectionalLight(0xffedd5, 1.85);
+    keyLight.position.set(-28, 52, 28);
     keyLight.castShadow = !this.isSoftwareGl;
-    keyLight.shadow.mapSize.width = 1024;
-    keyLight.shadow.mapSize.height = 1024;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
     keyLight.shadow.camera.near = 5;
-    keyLight.shadow.camera.far = 120;
-    const d = 40;
+    keyLight.shadow.camera.far = 160;
+    const d = 68;
     keyLight.shadow.camera.left = -d;
     keyLight.shadow.camera.right = d;
     keyLight.shadow.camera.top = d;
@@ -231,29 +235,33 @@ export class GameEngine {
     this.scene.add(keyLight);
 
     // Hemisphere light (Warm sky to cool ground)
-    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x14532d, 0.9);
+    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x14532d, 0.95);
     this.scene.add(hemiLight);
 
     // Subtle blue rim light from the north
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.6);
-    rimLight.position.set(20, 25, -30);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
+    rimLight.position.set(35, 30, -45);
     this.scene.add(rimLight);
   }
 
   private setupWorld() {
-    // 1. Vast Terrain Ground
-    const terrainGeom = new THREE.PlaneGeometry(160, 160, 32, 32);
-    // Add gentle rolling hills
+    // 1. Vast Terrain Ground extending beyond the Imperial City perimeter
+    const terrainGeom = new THREE.PlaneGeometry(240, 240, 48, 48);
+    // Add gentle rolling hills outside the flat battle valley & Imperial City plateau
     const pos = terrainGeom.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
-      const y = pos.getY(i);
-      // Gentle elevation rising towards the castle at x > 10, y < 0
-      let z = Math.sin(x * 0.05) * Math.cos(y * 0.05) * 1.5;
-      if (x > 10 && y < 10) {
-        z += (x - 10) * 0.12;
+      const planeY = pos.getY(i);
+      const worldZ = -planeY; // plane rotated -PI/2 around X maps local +Y -> world -Z
+
+      // Keep Imperial Walled City & immediate battle ground level so structures sit flush
+      const insideCity = x >= 8 && x <= 54 && worldZ <= 2 && worldZ >= -44;
+      const insideBattlefield = x >= -36 && x <= 32 && worldZ >= -22 && worldZ <= 26;
+      let elev = 0;
+      if (!insideCity && !insideBattlefield) {
+        elev = Math.sin(x * 0.05) * Math.cos(planeY * 0.05) * 1.8;
       }
-      pos.setZ(i, z);
+      pos.setZ(i, elev);
     }
     terrainGeom.computeVertexNormals();
 
@@ -282,10 +290,10 @@ export class GameEngine {
     this.pathLineMesh.position.y = 0.1;
     this.scene.add(this.pathLineMesh);
 
-    // 3. Castle Keep
-    this.castleGroup = createCastleKeep(this.materials);
+    // 3. Expanded Imperial Walled Village & Inner Citadel
+    this.castleGroup = createImperialCity(this.materials);
     this.castleGroup.position.set(22, 0, -4);
-    this.castleGroup.rotation.y = -Math.PI * 0.45;
+    this.castleGroup.rotation.y = 0;
     this.scene.add(this.castleGroup);
 
     // 4. Scenery (Trees, Rocks, Moat)
@@ -443,6 +451,101 @@ export class GameEngine {
     }
   }
 
+  private triggerBattleAlert(
+    message: string,
+    severity: 'warning' | 'danger' | 'info' = 'warning',
+    duration: number = 3.5
+  ) {
+    // Do not overwrite an active danger alert with a softer warning
+    if (this.battleAlert?.severity === 'danger' && severity === 'warning' && this.battleAlertTimer > 0.8) {
+      return;
+    }
+    this.battleAlert = { message, severity };
+    this.battleAlertTimer = duration;
+    this.onStateUpdate?.();
+  }
+
+  private attachHpBar(parent: THREE.Group, yOffset: number, width: number, alwaysVisible: boolean) {
+    const barGroup = new THREE.Group();
+    barGroup.name = 'HpBarGroup';
+    barGroup.position.set(0, yOffset, 0);
+    barGroup.visible = alwaysVisible;
+
+    const bgMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(width + 0.16, 0.34),
+      new THREE.MeshBasicMaterial({ color: 0x0c0a09, side: THREE.DoubleSide })
+    );
+    barGroup.add(bgMesh);
+
+    const fillGeom = new THREE.PlaneGeometry(width, 0.22);
+    // Anchor fill bar on the left edge so scaling X shrinks toward the left
+    fillGeom.translate(width / 2, 0, 0);
+    const fillMat = new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide });
+    const fillMesh = new THREE.Mesh(fillGeom, fillMat);
+    fillMesh.name = 'HpBarFill';
+    fillMesh.position.set(-width / 2, 0, 0.02);
+    barGroup.add(fillMesh);
+
+    parent.add(barGroup);
+  }
+
+  private updateHpBar(parent: THREE.Group, ratio: number, alwaysVisible: boolean) {
+    const barGroup = parent.getObjectByName('HpBarGroup');
+    if (!barGroup) return;
+
+    const clamped = Math.max(0, Math.min(1, ratio));
+    barGroup.visible = alwaysVisible || clamped < 0.999;
+    if (!barGroup.visible) return;
+
+    barGroup.lookAt(this.camera.position);
+
+    const fillMesh = barGroup.getObjectByName('HpBarFill') as THREE.Mesh | undefined;
+    if (fillMesh) {
+      fillMesh.scale.x = Math.max(0.001, clamped);
+      const mat = fillMesh.material as THREE.MeshBasicMaterial;
+      if (clamped > 0.55) {
+        mat.color.setHex(0x22c55e);
+      } else if (clamped > 0.28) {
+        mat.color.setHex(0xf59e0b);
+      } else {
+        mat.color.setHex(0xef4444);
+      }
+    }
+  }
+
+  private attachTankAuraRing(parent: THREE.Group, auraRadius: number, modelScale: number) {
+    const localRadius = auraRadius / Math.max(0.1, modelScale);
+    const ringGroup = new THREE.Group();
+    ringGroup.name = 'TankAuraRing';
+    ringGroup.position.y = 0.14;
+
+    const outerRing = new THREE.Mesh(
+      new THREE.RingGeometry(localRadius - 0.22, localRadius, 40),
+      new THREE.MeshBasicMaterial({
+        color: 0xf97316,
+        transparent: true,
+        opacity: 0.45,
+        side: THREE.DoubleSide,
+      })
+    );
+    outerRing.rotation.x = -Math.PI / 2;
+    ringGroup.add(outerRing);
+
+    const innerFill = new THREE.Mesh(
+      new THREE.CircleGeometry(localRadius, 40),
+      new THREE.MeshBasicMaterial({
+        color: 0xef4444,
+        transparent: true,
+        opacity: 0.09,
+        side: THREE.DoubleSide,
+      })
+    );
+    innerFill.rotation.x = -Math.PI / 2;
+    ringGroup.add(innerFill);
+
+    parent.add(ringGroup);
+  }
+
   // --- Controls & Raycasting ---
   private setupEventListeners() {
     const el = this.renderer.domElement;
@@ -471,7 +574,7 @@ export class GameEngine {
         this.lastMouseY = e.clientY;
 
         this.cameraTheta -= dx * 0.006;
-        this.cameraPhi = Math.max(0.15, Math.min(Math.PI * 0.44, this.cameraPhi + dy * 0.005));
+        this.cameraPhi = Math.max(0.01, Math.min(Math.PI * 0.44, this.cameraPhi + dy * 0.005));
         this.updateCameraPosition();
       }
     });
@@ -482,7 +585,7 @@ export class GameEngine {
 
     el.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.cameraRadius = Math.max(22, Math.min(90, this.cameraRadius + e.deltaY * 0.04));
+      this.cameraRadius = Math.max(22, Math.min(125, this.cameraRadius + e.deltaY * 0.05));
       this.updateCameraPosition();
     }, { passive: false });
 
@@ -595,7 +698,15 @@ export class GameEngine {
     this.onStateUpdate?.();
   }
 
-  private updateCameraPosition() {
+  public setTopDownCamera() {
+    this.cameraTarget.set(6, 0, -5);
+    this.cameraRadius = 78;
+    this.cameraTheta = Math.PI * 0.5;
+    this.cameraPhi = 0.02; // Directly overhead from the ceiling looking down across battlefield & Imperial City
+    this.updateCameraPosition();
+  }
+
+  public updateCameraPosition() {
     const x = this.cameraTarget.x + this.cameraRadius * Math.sin(this.cameraPhi) * Math.cos(this.cameraTheta);
     const y = this.cameraTarget.y + this.cameraRadius * Math.cos(this.cameraPhi);
     const z = this.cameraTarget.z + this.cameraRadius * Math.sin(this.cameraPhi) * Math.sin(this.cameraTheta);
@@ -628,6 +739,9 @@ export class GameEngine {
       y: node.y,
       z: node.z,
       rotation: 0,
+      hp: stats.maxHp,
+      maxHp: stats.maxHp,
+      hitFlashTimer: 0,
       currentStats: { ...stats },
       totalInvested: stats.cost,
       kills: 0,
@@ -640,9 +754,10 @@ export class GameEngine {
     node.towerId = towerId;
     this.placedTowers.set(towerId, newTower);
 
-    // Create 3D Model
+    // Create 3D Model + World-space HP Bar
     const model = createTowerModel(type, 1, this.materials);
     model.position.set(node.x, node.y, node.z);
+    this.attachHpBar(model, 7.2, 3.0, false);
     this.scene.add(model);
     this.towerMeshes.set(towerId, model);
 
@@ -671,10 +786,13 @@ export class GameEngine {
     tower.totalInvested += upgradeCost;
     tower.level += 1;
 
-    // Boost stats by 35% damage, 15% range
+    // Boost stats by 35% damage, 12% range, 35% maxHp and restore durability
     tower.currentStats.damage = Math.floor(tower.currentStats.damage * 1.35);
     tower.currentStats.range = +(tower.currentStats.range * 1.12).toFixed(1);
     tower.currentStats.fireRate = +(tower.currentStats.fireRate * 1.1).toFixed(2);
+    tower.maxHp = Math.floor(tower.maxHp * 1.35);
+    tower.currentStats.maxHp = tower.maxHp;
+    tower.hp = tower.maxHp;
 
     // Rebuild mesh with upgraded gold tier ring
     const oldMesh = this.towerMeshes.get(towerId);
@@ -683,6 +801,7 @@ export class GameEngine {
     }
     const newMesh = createTowerModel(tower.type, tower.level, this.materials);
     newMesh.position.set(tower.x, tower.y, tower.z);
+    this.attachHpBar(newMesh, 7.2, 3.0, false);
     this.scene.add(newMesh);
     this.towerMeshes.set(towerId, newMesh);
 
@@ -693,6 +812,109 @@ export class GameEngine {
     this.selectTower(towerId);
     this.onStateUpdate?.();
     return true;
+  }
+
+  public getRepairCost(towerId: string): number {
+    const tower = this.placedTowers.get(towerId);
+    if (!tower || tower.hp >= tower.maxHp) return 0;
+    const missingRatio = (tower.maxHp - tower.hp) / tower.maxHp;
+    return Math.max(15, Math.ceil(missingRatio * tower.currentStats.cost * 0.45));
+  }
+
+  public repairTower(towerId: string): boolean {
+    const tower = this.placedTowers.get(towerId);
+    if (!tower || tower.hp >= tower.maxHp) return false;
+
+    const cost = this.getRepairCost(towerId);
+    if (this.gold < cost) {
+      soundFx.playGateHit();
+      this.addFloatingText(tower.x, tower.y + 2, tower.z, '골드 부족!', '#ef4444');
+      return false;
+    }
+
+    this.gold -= cost;
+    tower.hp = tower.maxHp;
+    const mesh = this.towerMeshes.get(towerId);
+    if (mesh) {
+      this.updateHpBar(mesh, 1, false);
+    }
+
+    soundFx.playBuildClank();
+    this.spawnParticles(tower.x, tower.y + 2.2, tower.z, 0x34d399, 20, 1.3);
+    this.addFloatingText(tower.x, tower.y + 3.0, tower.z, '내구도 완전 수리!', '#34d399');
+    this.onStateUpdate?.();
+    return true;
+  }
+
+  private damageTower(towerId: string, amount: number, attackerName?: string) {
+    const tower = this.placedTowers.get(towerId);
+    if (!tower) return;
+
+    const prevRatio = tower.hp / tower.maxHp;
+    tower.hp = Math.max(0, tower.hp - amount);
+    tower.hitFlashTimer = 0.16;
+
+    this.spawnParticles(tower.x, tower.y + 2.5, tower.z, 0xf97316, 10, 1.1, 0.3);
+    this.addFloatingText(tower.x, tower.y + 4.5, tower.z, `-${amount}`, '#f87171');
+
+    if (tower.hp <= 0) {
+      this.destroyTower(tower, attackerName);
+      return;
+    }
+
+    const nextRatio = tower.hp / tower.maxHp;
+    if (prevRatio >= 0.5 && nextRatio < 0.5) {
+      this.triggerBattleAlert(
+        `⚠️ ${attackerName || '적 탱커'}이(가) ${tower.currentStats.name}을(를) 파괴하려 합니다!`,
+        'warning',
+        3.0
+      );
+    }
+
+    if (this.selectedTowerId === tower.id) {
+      this.onStateUpdate?.();
+    }
+  }
+
+  private destroyTower(tower: PlacedTower, attackerName?: string) {
+    const node = this.buildNodes.find((n) => n.id === tower.nodeId);
+    if (node) {
+      node.towerId = null;
+    }
+
+    const mesh = this.towerMeshes.get(tower.id);
+    if (mesh) {
+      this.scene.remove(mesh);
+      this.towerMeshes.delete(tower.id);
+    }
+    this.placedTowers.delete(tower.id);
+
+    // Clear enemy locks on this tower so tanks advance immediately
+    this.enemies.forEach((e) => {
+      if (e.targetTowerId === tower.id) {
+        e.targetTowerId = null;
+        e.isSiegingTower = false;
+      }
+    });
+
+    if (this.selectedTowerId === tower.id) {
+      this.selectedTowerId = null;
+      this.selectedNodeId = null;
+      this.rangeIndicatorMesh.visible = false;
+    }
+
+    soundFx.playExplosion(true);
+    soundFx.playGateHit();
+    this.screenShake = Math.max(this.screenShake, 0.55);
+    this.spawnParticles(tower.x, tower.y + 1.8, tower.z, 0xef4444, 34, 2.2, 0.48);
+    this.spawnParticles(tower.x, tower.y + 1.2, tower.z, 0x57534e, 20, 1.4, 0.42);
+    this.addFloatingText(tower.x, tower.y + 3.5, tower.z, '💥 타워 파괴됨!', '#ef4444');
+    this.triggerBattleAlert(
+      `💥 ${attackerName || '적 탱커'}이(가) ${tower.currentStats.name}을(를) 파괴했습니다! 적군이 돌파 중입니다!`,
+      'danger',
+      4.0
+    );
+    this.onStateUpdate?.();
   }
 
   public sellTower(towerId: string): boolean {
@@ -789,14 +1011,29 @@ export class GameEngine {
       frozenTimer: 0,
       burnTimer: 0,
       burnDps: 0,
-      attackCooldown: 0,
+      attackCooldown: 0.4,
       hitFlashTimer: 0,
+      targetTowerId: null,
+      isSiegingTower: false,
+      vanguardSpeedBoost: 0,
+      vanguardDamageReduction: 0,
       isDead: false,
     };
 
     const mesh = createEnemyModel(type, this.materials);
     mesh.position.set(enemy.x, enemy.y, enemy.z);
     mesh.scale.setScalar(baseStats.scale);
+
+    // Attach 3D HP bar (always visible for tanks/bosses, on-damage for regular units)
+    const barY = baseStats.isTank ? 2.6 : 2.1;
+    const barW = baseStats.isTank ? 2.2 : 1.5;
+    this.attachHpBar(mesh, barY, barW, Boolean(baseStats.isTank));
+
+    // Attach glowing Vanguard Escort Aura ring to tank enemies
+    if (baseStats.isTank && baseStats.auraRadius) {
+      this.attachTankAuraRing(mesh, baseStats.auraRadius, baseStats.scale);
+    }
+
     this.scene.add(mesh);
     this.enemyMeshes.set(id, mesh);
 
@@ -882,12 +1119,19 @@ export class GameEngine {
     soundFx.playRoyalSpell();
     soundFx.playVictory();
 
-    // Restore 250 castle gate HP
+    // Restore 250 castle gate HP + repair all standing towers by 45%
     this.castleHp = Math.min(this.maxCastleHp, this.castleHp + 250);
     this.aegisBuffTimer = 8.0; // 8 seconds buff
 
+    this.placedTowers.forEach((tower) => {
+      if (tower.hp < tower.maxHp) {
+        tower.hp = Math.min(tower.maxHp, Math.ceil(tower.hp + tower.maxHp * 0.45));
+        this.spawnParticles(tower.x, tower.y + 2.5, tower.z, 0xfacc15, 14, 1.3);
+      }
+    });
+
     this.spawnParticles(22, 5, -4, 0xfacc15, 40, 2.0);
-    this.addFloatingText(22, 12, -4, '👑 국왕의 성스러운 가호! (+250HP / 공속 +60%)', '#facc15');
+    this.addFloatingText(22, 12, -4, '👑 국왕의 가호! (성문+250 / 타워 수복 / 공속 +60%)', '#facc15');
     this.onStateUpdate?.();
   }
 
@@ -962,6 +1206,14 @@ export class GameEngine {
       this.aegisBuffTimer -= dt;
     }
 
+    if (this.battleAlertTimer > 0) {
+      this.battleAlertTimer -= dt;
+      if (this.battleAlertTimer <= 0) {
+        this.battleAlert = null;
+        this.onStateUpdate?.();
+      }
+    }
+
     // 2. Wave Spawner
     if (this.waveInProgress) {
       this.waveTimeElapsed += dt;
@@ -1015,7 +1267,41 @@ export class GameEngine {
 
   private updateEnemies(dt: number) {
     const totalWaypoints = PATH_WAYPOINTS.length;
+    const elapsed = this.clock.getElapsedTime();
 
+    // Pass 1: Compute Tank Vanguard Escort Aura (speed boost + shield for nearby non-tank allies)
+    const livingTanks: EnemyInstance[] = [];
+    for (const e of this.enemies) {
+      e.vanguardSpeedBoost = 0;
+      e.vanguardDamageReduction = 0;
+      if (!e.isDead && e.stats.isTank && e.stats.auraRadius) {
+        livingTanks.push(e);
+      }
+    }
+
+    if (livingTanks.length > 0) {
+      for (const ally of this.enemies) {
+        if (ally.isDead || ally.stats.isTank) continue;
+        for (const tank of livingTanks) {
+          const dx = ally.x - tank.x;
+          const dz = ally.z - tank.z;
+          const dist = Math.sqrt(dx * dx + dz * dz);
+          if (dist <= (tank.stats.auraRadius || 0)) {
+            ally.vanguardSpeedBoost = Math.max(ally.vanguardSpeedBoost, tank.stats.auraSpeedBoost || 0);
+            ally.vanguardDamageReduction = Math.max(
+              ally.vanguardDamageReduction,
+              tank.stats.auraDamageReduction || 0
+            );
+          }
+        }
+        // Subtle orange vanguard haste sparks trailing behind escorted allies
+        if (ally.vanguardSpeedBoost > 0 && Math.random() < 0.14) {
+          this.spawnParticles(ally.x, ally.y + 0.5, ally.z, 0xf97316, 1, 0.35, 0.18);
+        }
+      }
+    }
+
+    // Pass 2: Movement, Tank Tower-Siege Attacks, Status Effects, and 3D Visual Sync
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       const mesh = this.enemyMeshes.get(e.id);
@@ -1030,7 +1316,7 @@ export class GameEngine {
       }
 
       // Freeze status
-      let currentSpeed = e.stats.speed;
+      let currentSpeed = e.stats.speed * (1 + e.vanguardSpeedBoost);
       if (e.frozenTimer > 0) {
         e.frozenTimer -= dt;
         currentSpeed *= 0.15; // heavily slowed/frozen
@@ -1043,6 +1329,62 @@ export class GameEngine {
         e.hp -= burnDmg;
         if (Math.random() < 0.2) {
           this.spawnParticles(e.x, e.y + 0.8, e.z, 0xef4444, 1, 0.4, 0.2);
+        }
+      }
+
+      // Tank Tower-Breaker AI: detect & siege nearby player towers to clear the path for allies!
+      let siegeTargetTower: PlacedTower | null = null;
+      if (e.stats.isTank && e.stats.towerAttackRange && e.stats.towerAttackDamage) {
+        const range = e.stats.towerAttackRange;
+
+        // Keep attacking locked tower if still alive and in range
+        if (e.targetTowerId) {
+          const locked = this.placedTowers.get(e.targetTowerId);
+          if (locked) {
+            const dx = locked.x - e.x;
+            const dz = locked.z - e.z;
+            if (Math.sqrt(dx * dx + dz * dz) <= range + 0.8) {
+              siegeTargetTower = locked;
+            }
+          }
+        }
+
+        // Otherwise acquire closest tower within siege range
+        if (!siegeTargetTower) {
+          let bestDist = Infinity;
+          for (const [, tower] of this.placedTowers.entries()) {
+            const dx = tower.x - e.x;
+            const dz = tower.z - e.z;
+            const dist = Math.sqrt(dx * dx + dz * dz);
+            if (dist <= range && dist < bestDist) {
+              bestDist = dist;
+              siegeTargetTower = tower;
+            }
+          }
+        }
+
+        if (siegeTargetTower) {
+          e.targetTowerId = siegeTargetTower.id;
+          e.isSiegingTower = true;
+
+          // Halt (or slow-crawl for boss) while hammering the blocking tower
+          if (e.stats.haltsWhileSieging) {
+            currentSpeed = 0;
+          } else {
+            currentSpeed *= 0.42;
+          }
+
+          // Fire siege weapons at tower if not frozen
+          if (e.frozenTimer <= 0) {
+            e.attackCooldown -= dt;
+            if (e.attackCooldown <= 0) {
+              e.attackCooldown = e.stats.towerAttackInterval || 1.2;
+              this.fireEnemyAtTower(e, siegeTargetTower);
+            }
+          }
+        } else {
+          e.targetTowerId = null;
+          e.isSiegingTower = false;
         }
       }
 
@@ -1062,8 +1404,10 @@ export class GameEngine {
       e.z = p0.z + (p1.z - p0.z) * segFraction;
       e.y = e.stats.isFlying ? 3.5 : p0.y;
 
-      // Rotation towards direction
-      const angle = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+      // Rotate toward tower while sieging, otherwise face along the march path
+      const angle = siegeTargetTower
+        ? Math.atan2(siegeTargetTower.x - e.x, siegeTargetTower.z - e.z)
+        : Math.atan2(p1.x - p0.x, p1.z - p0.z);
       e.rotation = angle;
 
       if (mesh) {
@@ -1076,6 +1420,18 @@ export class GameEngine {
             const rotor = mesh.getObjectByName(`DroneRotor_${r}`);
             if (rotor) rotor.rotation.y += 0.5;
           }
+        }
+
+        // Update 3D HP bar
+        this.updateHpBar(mesh, e.hp / e.maxHp, Boolean(e.stats.isTank));
+
+        // Gently pulse tank vanguard aura ring (stronger when actively sieging a tower)
+        const auraRing = mesh.getObjectByName('TankAuraRing');
+        if (auraRing) {
+          const pulse = e.isSiegingTower
+            ? 1.0 + Math.sin(elapsed * 6.5) * 0.05
+            : 1.0 + Math.sin(elapsed * 3.0) * 0.025;
+          auraRing.scale.set(pulse, 1, pulse);
         }
       }
 
@@ -1105,6 +1461,84 @@ export class GameEngine {
     }
   }
 
+  private fireEnemyAtTower(enemy: EnemyInstance, tower: PlacedTower) {
+    const projType = enemy.stats.towerProjectileType || 'enemy_bullet';
+    const damage = enemy.stats.towerAttackDamage || 55;
+    const pId = `eproj_${Date.now()}_${Math.random()}`;
+    const startY = enemy.y + 1.5 * enemy.stats.scale;
+
+    if (projType === 'enemy_rocket') {
+      soundFx.playRpgLaunch();
+      this.projectiles.push({
+        id: pId,
+        type: 'enemy_rocket',
+        startX: enemy.x,
+        startY,
+        startZ: enemy.z,
+        targetX: tower.x,
+        targetY: tower.y + 2.8,
+        targetZ: tower.z,
+        progress: 0,
+        duration: 0.42,
+        damage,
+        splashRadius: 0,
+        targetTowerId: tower.id,
+        isEnemyProjectile: true,
+        sourceEnemyName: enemy.stats.name,
+        color: '#ef4444',
+      });
+
+      const rocketGroup = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.14, 0.95, 6),
+        new THREE.MeshStandardMaterial({ color: 0x3f3f46, metalness: 0.7, roughness: 0.3 })
+      );
+      body.rotation.x = Math.PI / 2;
+      rocketGroup.add(body);
+      const warhead = new THREE.Mesh(
+        new THREE.ConeGeometry(0.18, 0.38, 6),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.9 })
+      );
+      warhead.rotation.x = Math.PI / 2;
+      warhead.position.z = 0.58;
+      rocketGroup.add(warhead);
+      rocketGroup.position.set(enemy.x, startY, enemy.z);
+      this.scene.add(rocketGroup);
+      this.projectileMeshes.set(pId, rocketGroup);
+    } else {
+      soundFx.playRifleShot();
+      this.projectiles.push({
+        id: pId,
+        type: 'enemy_bullet',
+        startX: enemy.x,
+        startY,
+        startZ: enemy.z,
+        targetX: tower.x + (Math.random() - 0.5) * 0.6,
+        targetY: tower.y + 2.4 + Math.random() * 0.8,
+        targetZ: tower.z + (Math.random() - 0.5) * 0.6,
+        progress: 0,
+        duration: 0.2,
+        damage,
+        splashRadius: 0,
+        targetTowerId: tower.id,
+        isEnemyProjectile: true,
+        sourceEnemyName: enemy.stats.name,
+        color: '#f97316',
+      });
+
+      const tracer = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 1.35, 5),
+        new THREE.MeshBasicMaterial({ color: 0xfb923c })
+      );
+      tracer.position.set(enemy.x, startY, enemy.z);
+      this.scene.add(tracer);
+      this.projectileMeshes.set(pId, tracer);
+    }
+
+    // Muzzle flash particles at the tank
+    this.spawnParticles(enemy.x, startY, enemy.z, 0xf97316, 4, 0.6, 0.22);
+  }
+
   private killEnemy(e: EnemyInstance) {
     e.isDead = true;
     this.gold += e.stats.bounty;
@@ -1112,7 +1546,7 @@ export class GameEngine {
     this.score += e.stats.bounty * 10;
 
     soundFx.playCoinPing();
-    soundFx.playExplosion(e.stats.category === 'boss');
+    soundFx.playExplosion(e.stats.category === 'boss' || Boolean(e.stats.isTank));
 
     this.spawnParticles(e.x, e.y + 0.8, e.z, 0x22c55e, 16, 1.4);
     this.addFloatingText(e.x, e.y + 1.8, e.z, `+${e.stats.bounty}G`, '#fbbf24');
@@ -1127,6 +1561,17 @@ export class GameEngine {
       const mesh = this.towerMeshes.get(tower.id);
       const stats = tower.currentStats;
       const cooldown = 1.0 / (stats.fireRate * fireRateBuff);
+
+      // Update tower 3D HP bar & damage smoke VFX
+      if (mesh) {
+        this.updateHpBar(mesh, tower.hp / tower.maxHp, false);
+        if (tower.hitFlashTimer > 0) {
+          tower.hitFlashTimer = Math.max(0, tower.hitFlashTimer - dt);
+        }
+        if (tower.hp < tower.maxHp * 0.55 && Math.random() < 0.14) {
+          this.spawnParticles(tower.x, tower.y + 3.2, tower.z, 0x57534e, 1, 0.35, 0.32);
+        }
+      }
 
       // Find targets within range
       const inRangeEnemies: EnemyInstance[] = [];
@@ -1145,9 +1590,14 @@ export class GameEngine {
         continue;
       }
 
-      // Sort by targeting priority
+      // Sort by targeting priority (with Tank Taunt: tanks actively sieging this tower draw default 'first' aggro!)
       inRangeEnemies.sort((a, b) => {
-        if (tower.priority === 'first') return b.pathProgress - a.pathProgress;
+        if (tower.priority === 'first') {
+          const aTaunt = a.stats.isTank && a.targetTowerId === tower.id ? 1 : 0;
+          const bTaunt = b.stats.isTank && b.targetTowerId === tower.id ? 1 : 0;
+          if (aTaunt !== bTaunt) return bTaunt - aTaunt;
+          return b.pathProgress - a.pathProgress;
+        }
         if (tower.priority === 'last') return a.pathProgress - b.pathProgress;
         if (tower.priority === 'strongest') return b.hp - a.hp;
         if (tower.priority === 'weakest') return a.hp - b.hp;
@@ -1302,7 +1752,7 @@ export class GameEngine {
       soundFx.playExplosion(false);
       this.spawnParticles(tower.x, tower.y + 1, tower.z, 0xfacc15, 20, 1.2);
       inRangeEnemies.forEach((e) => {
-        const netDmg = Math.floor(stats.damage * (1 - e.stats.armor));
+        const netDmg = Math.max(1, Math.floor(stats.damage * (1 - e.stats.armor) * (1 - e.vanguardDamageReduction)));
         e.hp -= netDmg;
         this.addFloatingText(e.x, e.y + 1.2, e.z, `-${netDmg}`, '#facc15');
         tower.damageDealt += netDmg;
@@ -1463,7 +1913,14 @@ export class GameEngine {
           if (Math.random() < 0.5) {
             this.spawnParticles(curX, curY, curZ, 0x94a3b8, 1, 0.3, 0.18);
           }
-        } else if (p.type === 'arrow') {
+        } else if (p.type === 'enemy_rocket') {
+          const arcHeight = 2.6 * Math.sin(t * Math.PI);
+          curY += arcHeight;
+          mesh.lookAt(p.targetX, p.targetY, p.targetZ);
+          if (Math.random() < 0.65) {
+            this.spawnParticles(curX, curY, curZ, 0xf97316, 1, 0.3, 0.2);
+          }
+        } else if (p.type === 'arrow' || p.type === 'enemy_bullet') {
           // Look towards flight vector
           mesh.lookAt(p.targetX, p.targetY, p.targetZ);
           mesh.rotateX(Math.PI / 2);
@@ -1477,12 +1934,23 @@ export class GameEngine {
   }
 
   private handleProjectileImpact(p: Projectile) {
+    if (p.type === 'enemy_bullet' || p.type === 'enemy_rocket') {
+      if (p.type === 'enemy_rocket') {
+        soundFx.playExplosion(false);
+        this.screenShake = Math.max(this.screenShake, 0.18);
+      }
+      if (p.targetTowerId) {
+        this.damageTower(p.targetTowerId, p.damage, p.sourceEnemyName);
+      }
+      return;
+    }
+
     if (p.type === 'arrow') {
       soundFx.playArrowShoot();
       if (p.targetEnemyId) {
         const e = this.enemies.find((target) => target.id === p.targetEnemyId);
         if (e && !e.isDead) {
-          const netDmg = Math.floor(p.damage * (1 - e.stats.armor));
+          const netDmg = Math.max(1, Math.floor(p.damage * (1 - e.stats.armor) * (1 - e.vanguardDamageReduction)));
           e.hp -= netDmg;
           this.spawnParticles(p.targetX, p.targetY, p.targetZ, 0xf59e0b, 6, 0.8, 0.2);
           this.addFloatingText(p.targetX, p.targetY + 0.6, p.targetZ, `-${netDmg}`, '#f59e0b');
@@ -1492,9 +1960,10 @@ export class GameEngine {
       if (p.targetEnemyId) {
         const e = this.enemies.find((target) => target.id === p.targetEnemyId);
         if (e && !e.isDead) {
-          e.hp -= p.damage;
+          const netDmg = Math.max(1, Math.floor(p.damage * (1 - e.vanguardDamageReduction)));
+          e.hp -= netDmg;
           this.spawnParticles(p.targetX, p.targetY, p.targetZ, 0x38bdf8, 8, 1.0, 0.25);
-          this.addFloatingText(p.targetX, p.targetY + 0.8, p.targetZ, `-${p.damage} ❄️`, '#38bdf8');
+          this.addFloatingText(p.targetX, p.targetY + 0.8, p.targetZ, `-${netDmg} ❄️`, '#38bdf8');
         }
       }
     } else if (p.type === 'railgun_slug') {
@@ -1522,7 +1991,10 @@ export class GameEngine {
         const dist = Math.sqrt(dx * dx + dz * dz);
         if (dist <= p.splashRadius) {
           const falloff = 1 - (dist / p.splashRadius) * 0.4;
-          const dmg = Math.floor(p.damage * falloff * (1 - e.stats.armor * 0.5));
+          const dmg = Math.max(
+            1,
+            Math.floor(p.damage * falloff * (1 - e.stats.armor * 0.5) * (1 - e.vanguardDamageReduction))
+          );
           e.hp -= dmg;
           this.addFloatingText(e.x, e.y + 1.2, e.z, `-${dmg} 🚀`, '#34d399');
         }
@@ -1533,9 +2005,10 @@ export class GameEngine {
         p.chainTargets.forEach((ct) => {
           const e = this.enemies.find((target) => target.id === ct.id);
           if (e && !e.isDead) {
-            e.hp -= p.damage;
+            const netDmg = Math.max(1, Math.floor(p.damage * (1 - e.vanguardDamageReduction)));
+            e.hp -= netDmg;
             this.spawnParticles(ct.x, ct.y, ct.z, 0x38bdf8, 8, 1.0, 0.25);
-            this.addFloatingText(ct.x, ct.y + 0.8, ct.z, `-${p.damage} ⚡`, p.color || '#a855f7');
+            this.addFloatingText(ct.x, ct.y + 0.8, ct.z, `-${netDmg} ⚡`, p.color || '#a855f7');
           }
         });
       }
@@ -1554,7 +2027,7 @@ export class GameEngine {
         const dist = Math.sqrt(dx * dx + dz * dz);
         if (dist <= p.splashRadius) {
           const falloff = 1 - dist / p.splashRadius;
-          const dmg = Math.floor(p.damage * falloff);
+          const dmg = Math.max(1, Math.floor(p.damage * falloff * (1 - e.vanguardDamageReduction)));
           e.hp -= dmg;
           e.burnTimer = 3.0;
           e.burnDps = 25;
@@ -1600,10 +2073,22 @@ export class GameEngine {
   private updateIdleVFX(dt: number) {
     const elapsed = this.clock.getElapsedTime();
 
-    // King sword waving
+    // Emperor/King sword waving on the inner citadel balcony
     const kingSword = this.castleGroup.getObjectByName('KingSword');
     if (kingSword) {
       kingSword.rotation.z = -0.4 + Math.sin(elapsed * 3) * 0.3;
+    }
+
+    // Imperial village windmill sails gently rotating
+    const windmillBlades = this.castleGroup.getObjectByName('WindmillBlades');
+    if (windmillBlades) {
+      windmillBlades.rotation.z -= dt * 0.9;
+    }
+
+    // Central plaza fountain golden sun crest spinning
+    const fountainCrest = this.castleGroup.getObjectByName('FountainCrest');
+    if (fountainCrest) {
+      fountainCrest.rotation.y += dt * 1.1;
     }
 
     // Arcane crystals floating & spinning
@@ -1640,6 +2125,8 @@ export class GameEngine {
     this.score = 0;
     this.isPaused = false;
     this.isTitleMode = false;
+    this.battleAlert = null;
+    this.battleAlertTimer = 0;
 
     // Clear towers
     this.placedTowers.forEach((_, id) => {
@@ -1667,6 +2154,7 @@ export class GameEngine {
     this.projectiles = [];
     this.projectileMeshes.clear();
 
+    this.setTopDownCamera();
     this.deselectAll();
     this.onStateUpdate?.();
   }

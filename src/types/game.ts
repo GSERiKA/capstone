@@ -21,6 +21,7 @@ export interface TowerStats {
   subName: string;
   era: TowerEra;
   cost: number;
+  maxHp: number;
   range: number;
   damage: number;
   fireRate: number; // shots per second
@@ -47,6 +48,9 @@ export interface PlacedTower {
   y: number;
   z: number;
   rotation: number;
+  hp: number;
+  maxHp: number;
+  hitFlashTimer: number;
   currentStats: TowerStats;
   totalInvested: number;
   kills: number;
@@ -75,6 +79,15 @@ export interface EnemyStats {
   damageToGate: number;
   isFlying: boolean;
   armor: number; // percentage damage reduction
+  isTank?: boolean;
+  towerAttackDamage?: number;
+  towerAttackRange?: number;
+  towerAttackInterval?: number;
+  towerProjectileType?: 'enemy_bullet' | 'enemy_rocket';
+  haltsWhileSieging?: boolean;
+  auraRadius?: number;
+  auraSpeedBoost?: number;
+  auraDamageReduction?: number;
   description: string;
   threatLevel: 'Low' | 'Medium' | 'High' | 'Extremes';
   scale: number;
@@ -97,6 +110,10 @@ export interface EnemyInstance {
   burnDps: number;
   attackCooldown: number;
   hitFlashTimer: number;
+  targetTowerId: string | null;
+  isSiegingTower: boolean;
+  vanguardSpeedBoost: number;
+  vanguardDamageReduction: number;
   isDead: boolean;
 }
 
@@ -130,6 +147,9 @@ export interface Projectile {
   damage: number;
   splashRadius: number;
   targetEnemyId?: string;
+  targetTowerId?: string;
+  isEnemyProjectile?: boolean;
+  sourceEnemyName?: string;
   color: string;
   chainTargets?: Array<{ x: number; y: number; z: number; id: string }>;
 }

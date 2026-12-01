@@ -2,17 +2,18 @@ import React, { useState } from 'react';
 import { GameEngine } from '../game/GameEngine';
 import { TOWER_CONFIGS, ROYAL_SPELLS, ENEMY_CONFIGS } from '../game/gameData';
 import { TargetPriority, TowerType, TowerEra, RoyalSpellType } from '../types/game';
-import { Volume2, VolumeX, FastForward, Play, Pause, BookOpen, ChevronDown, ChevronUp, Shield, Coins, Swords } from 'lucide-react';
+import { Volume2, VolumeX, FastForward, Play, Pause, BookOpen, ChevronDown, ChevronUp, Shield, Coins, Swords, EyeOff, Wrench } from 'lucide-react';
 import { soundFx } from '../audio/soundEffects';
 
 interface HUDProps {
   engine: GameEngine;
   onOpenCodex: () => void;
   onTogglePause: () => void;
+  onHideUI: () => void;
   isPaused: boolean;
 }
 
-export const HUD: React.FC<HUDProps> = ({ engine, onOpenCodex, onTogglePause, isPaused }) => {
+export const HUD: React.FC<HUDProps> = ({ engine, onOpenCodex, onTogglePause, onHideUI, isPaused }) => {
   const [isMuted, setIsMuted] = useState(soundFx.isMuted());
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [towerEraTab, setTowerEraTab] = useState<TowerEra>('medieval');
@@ -54,7 +55,7 @@ export const HUD: React.FC<HUDProps> = ({ engine, onOpenCodex, onTogglePause, is
           <div>
             <div className="flex items-center justify-between gap-3">
               <span className="font-cinzel text-xs font-bold tracking-wider text-amber-300">
-                KING'S GATE (성문 내구도)
+                IMPERIAL GATE (제국 대성문)
               </span>
               <span className="tabular-nums font-mono text-xs font-bold text-stone-200">
                 {Math.ceil(engine.castleHp)} / {engine.maxCastleHp}
@@ -89,8 +90,19 @@ export const HUD: React.FC<HUDProps> = ({ engine, onOpenCodex, onTogglePause, is
             </span>
           </div>
           {engine.targetingMeteor && (
-            <div className="mt-1 px-3 py-1 bg-red-950/90 border border-red-500/80 rounded-full text-[11px] text-red-300 font-bold tracking-wide animate-bounce">
+            <div className="mt-1 px-3 py-1 bg-red-950/95 border border-red-500/80 rounded-full text-[11px] text-red-300 font-bold tracking-wide animate-bounce">
               ☄️ 혜성 투하 지점을 전장 바닥에 클릭하십시오!
+            </div>
+          )}
+          {engine.battleAlert && (
+            <div
+              className={`mt-1.5 px-4 py-1.5 rounded-xl border text-xs font-bold shadow-xl ${
+                engine.battleAlert.severity === 'danger'
+                  ? 'bg-red-950/95 border-red-500 text-red-200'
+                  : 'bg-amber-950/95 border-amber-500 text-amber-200'
+              }`}
+            >
+              {engine.battleAlert.message}
             </div>
           )}
         </div>
@@ -146,6 +158,15 @@ export const HUD: React.FC<HUDProps> = ({ engine, onOpenCodex, onTogglePause, is
             title="방어 타워 & 현대화 적군 도감"
           >
             <BookOpen className="w-4 h-4" />
+          </button>
+
+          {/* Hide All UI Toggle */}
+          <button
+            onClick={onHideUI}
+            className="p-2.5 rounded-xl bg-stone-900/90 border border-stone-700 text-stone-300 hover:text-amber-300 hover:border-amber-500/60 transition-colors shadow-lg cursor-pointer"
+            title="전체 UI 숨기기 (단축키: H)"
+          >
+            <EyeOff className="w-4 h-4" />
           </button>
         </div>
       </div>
@@ -240,7 +261,21 @@ export const HUD: React.FC<HUDProps> = ({ engine, onOpenCodex, onTogglePause, is
                       {selectedTower.currentStats.subName}
                     </span>
                   </div>
-                  <div className="flex items-center gap-3 text-xs text-stone-400 mt-1">
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-stone-400 mt-1">
+                    <span>
+                      내구도:{' '}
+                      <b
+                        className={`font-mono ${
+                          selectedTower.hp / selectedTower.maxHp > 0.55
+                            ? 'text-emerald-400'
+                            : selectedTower.hp / selectedTower.maxHp > 0.28
+                            ? 'text-amber-400'
+                            : 'text-rose-400'
+                        }`}
+                      >
+                        {Math.ceil(selectedTower.hp)}/{selectedTower.maxHp}
+                      </b>
+                    </span>
                     <span>
                       피해량: <b className="text-amber-400 font-mono">{selectedTower.currentStats.damage}</b>
                     </span>
@@ -272,8 +307,31 @@ export const HUD: React.FC<HUDProps> = ({ engine, onOpenCodex, onTogglePause, is
                 ))}
               </div>
 
-              {/* Upgrade & Sell Actions */}
-              <div className="flex items-center gap-2 w-full md:w-auto justify-end">
+              {/* Repair, Upgrade & Sell Actions */}
+              <div className="flex items-center gap-2 w-full md:w-auto justify-end flex-wrap">
+                {/* Repair Button (shown when tower took tank siege damage) */}
+                {selectedTower.hp < selectedTower.maxHp && (() => {
+                  const repairCost = engine.getRepairCost(selectedTower.id);
+                  const canRepair = engine.gold >= repairCost;
+                  return (
+                    <button
+                      onClick={() => engine.repairTower(selectedTower.id)}
+                      disabled={!canRepair}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-lg flex items-center gap-1.5 cursor-pointer ${
+                        canRepair
+                          ? 'bg-sky-500 hover:bg-sky-400 text-stone-950 border border-sky-300'
+                          : 'bg-stone-800 text-stone-500 border border-stone-700 cursor-not-allowed'
+                      }`}
+                    >
+                      <Wrench className="w-3.5 h-3.5" />
+                      <span>수리</span>
+                      <span className="font-mono text-[11px] bg-stone-950/20 px-1 py-0.5 rounded">
+                        {repairCost}G
+                      </span>
+                    </button>
+                  );
+                })()}
+
                 {/* Upgrade Button */}
                 {(() => {
                   const upgradeCost = Math.floor(
@@ -374,9 +432,14 @@ export const HUD: React.FC<HUDProps> = ({ engine, onOpenCodex, onTogglePause, is
                         <p className="text-[10px] text-stone-400 line-clamp-2 mt-1 leading-snug">{t.description}</p>
                       </div>
                       <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-stone-700/60">
-                        <span className="text-[10px] text-stone-300">
-                          DMG <b className="text-amber-400 font-mono">{t.damage}</b>
-                        </span>
+                        <div className="flex items-center gap-2 text-[10px] text-stone-300">
+                          <span>
+                            DMG <b className="text-amber-400 font-mono">{t.damage}</b>
+                          </span>
+                          <span>
+                            HP <b className="text-emerald-400 font-mono">{t.maxHp}</b>
+                          </span>
+                        </div>
                         <span
                           className={`text-xs font-mono font-black px-1.5 py-0.5 rounded border ${
                             towerEraTab === 'modern'

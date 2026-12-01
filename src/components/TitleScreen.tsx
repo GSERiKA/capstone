@@ -1,13 +1,14 @@
 import React from 'react';
-import { BookOpen, Play, ShieldAlert, Sparkles } from 'lucide-react';
+import { BookOpen, Play, Sparkles, EyeOff } from 'lucide-react';
 import { soundFx } from '../audio/soundEffects';
 
 interface TitleScreenProps {
   onStartGame: () => void;
   onOpenCodex: () => void;
+  onHideUI: () => void;
 }
 
-export const TitleScreen: React.FC<TitleScreenProps> = ({ onStartGame, onOpenCodex }) => {
+export const TitleScreen: React.FC<TitleScreenProps> = ({ onStartGame, onOpenCodex, onHideUI }) => {
   const handleStart = () => {
     soundFx.playWarHorn();
     onStartGame();
@@ -15,12 +16,22 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ onStartGame, onOpenCod
 
   return (
     <div className="absolute inset-0 pointer-events-none flex flex-col justify-between items-center p-6 md:p-12 z-20">
+      {/* Top-right Hide UI button */}
+      <button
+        onClick={onHideUI}
+        className="absolute top-5 right-5 md:top-8 md:right-8 pointer-events-auto px-3.5 py-2 rounded-xl bg-stone-900/90 hover:bg-stone-800 border border-stone-700/80 hover:border-amber-500/60 text-stone-300 hover:text-amber-300 text-xs font-semibold shadow-lg flex items-center gap-2 transition-colors cursor-pointer"
+        title="전체 UI 숨기기 (단축키: H)"
+      >
+        <EyeOff className="w-4 h-4" />
+        <span>UI 숨기기 (H)</span>
+      </button>
+
       {/* Top subtle badge */}
       <div className="pointer-events-auto">
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-stone-900/80 border border-amber-600/50 shadow-xl backdrop-blur-sm">
+        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-stone-900/90 border border-amber-600/50 shadow-xl">
           <Sparkles className="w-4 h-4 text-amber-400" />
           <span className="font-cinzel text-xs font-bold tracking-widest text-amber-200 uppercase">
-            Aethelgard: The King's Bastion
+            Aethelgard: The Imperial Citadel
           </span>
         </div>
       </div>
@@ -61,20 +72,20 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ onStartGame, onOpenCod
 
         {/* Main Title */}
         <h1 className="font-cinzel text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-transparent bg-clip-text bg-gradient-to-b from-amber-200 via-amber-400 to-amber-600 drop-shadow-lg">
-          왕의 요새
+          제국의 요새
         </h1>
         <h2 className="text-lg sm:text-xl md:text-2xl font-bold tracking-widest text-stone-200 mt-2 flex items-center justify-center gap-2">
           <span>강철과 화약의 침공</span>
           <span className="text-xs px-2 py-0.5 rounded bg-red-950/80 border border-red-700 text-red-300 font-mono">
-            MODERN SIEGE TD
+            IMPERIAL SIEGE TD
           </span>
         </h2>
 
         {/* Story brief */}
         <p className="mt-4 text-xs sm:text-sm text-stone-300 max-w-lg leading-relaxed font-normal">
-          평화롭던 중세 왕국의 성채에 <b className="text-red-400">현대 화기(돌격소총, RPG, 장갑차, 드론)</b>로
-          무장한 고블린과 오크 군단이 침공해옵니다! 왕실 석궁탑과 마법 첨탑, 연금술 투석기를 구축하고,
-          국왕의 칙령 마법으로 왕좌를 사수하십시오!
+          거대한 성벽으로 둘러싸인 제국의 수도와 마을에 <b className="text-red-400">현대 화기(돌격소총, RPG, 장갑차, 드론)</b>로
+          무장한 고블린·오크 군단이 침공해옵니다! 중세 방어탑과 현대 병기를 배치하고,
+          황제의 칙령 마법으로 제국을 사수하십시오!
         </p>
 
         {/* Action Buttons */}
@@ -100,7 +111,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({ onStartGame, onOpenCod
       {/* Flat Single-line Control Hint */}
       <div className="pointer-events-auto">
         <p className="text-stone-400 font-mono text-[11px] sm:text-xs tracking-wider bg-stone-950/80 px-4 py-1.5 rounded-full border border-stone-800 shadow-md">
-          마우스 드래그 시점 회전 · 휠 줌 · 노드 클릭 타워 건설 · 스페이스바 웨이브 개시 · Esc 일시정지
+          마우스 드래그 시점 회전 · 휠 줌 · 노드 클릭 타워 건설 · 스페이스바 웨이브 개시 · Esc 일시정지 · H 전체 UI 숨기기
         </p>
       </div>
     </div>

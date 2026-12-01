@@ -47,10 +47,10 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({ score, kills, onCont
         </div>
 
         <h2 className="font-cinzel text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-amber-400 to-amber-200 tracking-wider">
-          왕국의 대승리!
+          제국의 대승리!
         </h2>
         <p className="text-stone-300 text-sm mt-2">
-          국왕 폐하와 성채의 위대한 방어군이 기계화 오크 워로드를 쓰러뜨리고 왕국을 지켜냈습니다!
+          황제 폐하와 제국 성곽의 위대한 방어군이 기계화 오크 워로드를 쓰러뜨리고 제국과 백성들을 지켜냈습니다!
         </p>
 
         {/* Stats */}

@@ -18,10 +18,10 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ wave, kills, score
         </div>
 
         <h2 className="font-cinzel text-3xl font-extrabold text-red-500 tracking-wider">
-          성채 함락
+          제국 수도 함락
         </h2>
         <p className="text-stone-300 text-sm mt-2">
-          현대 화기로 무장한 오크 군단의 맹공에 국왕의 성채가 무너지고 말았습니다...
+          현대 화기로 무장한 오크 군단의 맹공에 제국의 성벽과 마을이 무너지고 말았습니다...
         </p>
 
         {/* Stats */}
@@ -46,7 +46,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ wave, kills, score
           className="w-full py-4 rounded-2xl bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 text-stone-950 font-black text-sm tracking-wider shadow-xl transition-all hover:scale-102 active:scale-98 flex items-center justify-center gap-2 cursor-pointer"
         >
           <RotateCcw className="w-4 h-4" />
-          <span>성채 재건 및 복수전 시작</span>
+          <span>제국 재건 및 복수전 시작</span>
         </button>
       </div>
     </div>

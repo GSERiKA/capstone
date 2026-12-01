@@ -110,7 +110,11 @@ export const CodexModal: React.FC<CodexModalProps> = ({ onClose }) => {
                         💡 <b>전술 조언:</b> {t.tactics}
                       </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 mt-4 pt-3 border-t border-stone-800 text-center">
+                    <div className="grid grid-cols-4 gap-2 mt-4 pt-3 border-t border-stone-800 text-center">
+                      <div className="bg-stone-900/80 p-1.5 rounded-lg">
+                        <div className="text-[10px] text-stone-400">내구도</div>
+                        <div className="font-mono font-bold text-sm text-rose-400">{t.maxHp}</div>
+                      </div>
                       <div className="bg-stone-900/80 p-1.5 rounded-lg">
                         <div className="text-[10px] text-stone-400">기본 피해량</div>
                         <div className="font-mono font-bold text-sm text-amber-400">{t.damage}</div>
@@ -142,8 +146,13 @@ export const CodexModal: React.FC<CodexModalProps> = ({ onClose }) => {
                     <div>
                       <div className="flex items-center justify-between">
                         <div>
-                          <h3 className="font-bold text-base text-stone-100 flex items-center gap-2">
+                          <h3 className="font-bold text-base text-stone-100 flex items-center gap-2 flex-wrap">
                             <span>{e.name}</span>
+                            {e.isTank && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-orange-950 border border-orange-500/80 text-orange-300 font-bold">
+                                🛡️ 타워 파괴 탱커
+                              </span>
+                            )}
                             {e.isFlying && (
                               <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-950 border border-sky-600 text-sky-300">
                                 공중 비행
@@ -165,6 +174,19 @@ export const CodexModal: React.FC<CodexModalProps> = ({ onClose }) => {
                         </span>
                       </div>
                       <p className="text-xs text-stone-300 mt-2.5 leading-relaxed">{e.description}</p>
+                      {e.isTank && (
+                        <div className="mt-2.5 p-2 rounded-lg bg-orange-950/40 border border-orange-700/50 text-[11px] text-orange-200 flex flex-wrap gap-x-3 gap-y-1">
+                          <span>
+                            💥 타워 공성 피해: <b className="font-mono text-orange-300">{e.towerAttackDamage}</b>
+                          </span>
+                          <span>
+                            ⚡ 아군 가속 오라: <b className="font-mono text-amber-300">+{Math.round((e.auraSpeedBoost || 0) * 100)}%</b>
+                          </span>
+                          <span>
+                            🛡️ 엄호 방호: <b className="font-mono text-sky-300">-{Math.round((e.auraDamageReduction || 0) * 100)}% 피해</b>
+                          </span>
+                        </div>
+                      )}
                     </div>
                     <div className="grid grid-cols-4 gap-1.5 mt-4 pt-3 border-t border-stone-800 text-center">
                       <div className="bg-stone-900/80 p-1.5 rounded-lg">
